@@ -1,0 +1,383 @@
+package client.controller;
+
+import client.network.Client;
+import client.view.component.PlayerInfo;
+import shared.model.User;
+import shared.model.PlayerStatus;
+import shared.protocol.Protocol;
+
+import javax.swing.*;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Controller chính của client, xử lý logic nghiệp vụ
+ */
+public class ClientController {
+    private Client client;
+    private ViewController viewController;
+    private User currentUser;
+    private List<PlayerInfo> playerList;
+    private boolean inGame;
+    private String gameOpponent;
+    
+    public ClientController() {
+        this.client = new Client(this);
+        this.viewController = new ViewController(this);
+        this.playerList = new ArrayList<>();
+        this.inGame = false;
+    }
+    
+    /**
+     * Khởi động client
+     */
+    public void start() {
+        if (client.connect()) {
+            viewController.showLoginView();
+        } else {
+            JOptionPane.showMessageDialog(null, 
+                "Không thể kết nối đến server. Vui lòng kiểm tra kết nối mạng.", 
+                "Lỗi kết nối", 
+                JOptionPane.ERROR_MESSAGE);
+            System.exit(1);
+        }
+    }
+    
+    /**
+     * Xử lý tin nhắn từ server
+     */
+    public void handleServerMessage(String message) {
+        SwingUtilities.invokeLater(() -> {
+            String[] parts = Protocol.parseCommand(message);
+            if (parts.length == 0) return;
+            
+            String command = parts[0];
+            
+            try {
+                switch (command) {
+                    case Protocol.LOGIN_SUCCESS:
+                        handleLoginSuccess(parts);
+                        break;
+                    case Protocol.LOGIN_FAIL:
+                        handleLoginFail(parts);
+                        break;
+                    case Protocol.REGISTER_SUCCESS:
+                        handleRegisterSuccess(parts);
+                        break;
+                    case Protocol.REGISTER_FAIL:
+                        handleRegisterFail(parts);
+                        break;
+                    case Protocol.UPDATE_PLAYER_LIST:
+                        handleUpdatePlayerList(parts);
+                        break;
+                    case Protocol.INVITATION_RECEIVED:
+                        handleInvitationReceived(parts);
+                        break;
+                    case Protocol.INVITE_ACCEPTED:
+                        handleInviteAccepted(parts);
+                        break;
+                    case Protocol.INVITE_REJECTED:
+                        handleInviteRejected(parts);
+                        break;
+                    case Protocol.GAME_START:
+                        handleGameStart(parts);
+                        break;
+                    case Protocol.ROUND_COLORS:
+                        handleRoundColors(parts);
+                        break;
+                    case Protocol.ROUND_RESULT:
+                        handleRoundResult(parts);
+                        break;
+                    case Protocol.GAME_OVER:
+                        handleGameOver(parts);
+                        break;
+                    case Protocol.MATCH_ABORTED:
+                        handleMatchAborted(parts);
+                        break;
+                    case Protocol.LEADERBOARD_DATA:
+                        handleLeaderboardData(parts);
+                        break;
+                    case Protocol.ERROR:
+                        handleError(parts);
+                        break;
+                    default:
+                        System.out.println("Lệnh không xác định: " + command);
+                }
+            } catch (Exception e) {
+                System.err.println("Lỗi xử lý tin nhắn: " + e.getMessage());
+                e.printStackTrace();
+            }
+        });
+    }
+    
+    /**
+     * Xử lý khi mất kết nối
+     */
+    public void handleConnectionLost() {
+        SwingUtilities.invokeLater(() -> {
+            JOptionPane.showMessageDialog(null, 
+                "Mất kết nối đến server. Ứng dụng sẽ đóng.", 
+                "Mất kết nối", 
+                JOptionPane.ERROR_MESSAGE);
+            System.exit(1);
+        });
+    }
+    
+    // ========== XỬ LÝ ĐĂNG NHẬP/ĐĂNG KÝ ==========
+    
+    private void handleLoginSuccess(String[] parts) {
+        if (parts.length >= 2) {
+            String message = parts[1];
+            JOptionPane.showMessageDialog(null, message, "Đăng nhập thành công", JOptionPane.INFORMATION_MESSAGE);
+            viewController.showLobbyView();
+        }
+    }
+    
+    private void handleLoginFail(String[] parts) {
+        if (parts.length >= 2) {
+            String message = parts[1];
+            JOptionPane.showMessageDialog(null, message, "Đăng nhập thất bại", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+    
+    private void handleRegisterSuccess(String[] parts) {
+        if (parts.length >= 2) {
+            String message = parts[1];
+            JOptionPane.showMessageDialog(null, message, "Đăng ký thành công", JOptionPane.INFORMATION_MESSAGE);
+            viewController.showLoginView();
+        }
+    }
+    
+    private void handleRegisterFail(String[] parts) {
+        if (parts.length >= 2) {
+            String message = parts[1];
+            JOptionPane.showMessageDialog(null, message, "Đăng ký thất bại", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+    
+    // ========== XỬ LÝ DANH SÁCH NGƯỜI CHƠI ==========
+    
+    private void handleUpdatePlayerList(String[] parts) {
+        if (parts.length >= 2) {
+            String playerListData = parts[1];
+            System.out.println("Client nhận được danh sách người chơi: " + playerListData);
+            updatePlayerList(playerListData);
+            viewController.updatePlayerList(playerList);
+        }
+    }
+    
+    private void updatePlayerList(String playerListData) {
+        playerList.clear();
+        
+        if (playerListData.isEmpty()) return;
+        
+        String[] players = playerListData.split(";");
+        for (String playerData : players) {
+            String[] playerInfo = playerData.split(",");
+            if (playerInfo.length >= 3) {
+                String username = playerInfo[0];
+                int rankingScore = Integer.parseInt(playerInfo[1]);
+                String statusStr = playerInfo[2];
+                
+                PlayerStatus status = PlayerStatus.OFFLINE;
+                for (PlayerStatus s : PlayerStatus.values()) {
+                    if (s.getDisplayName().equals(statusStr)) {
+                        status = s;
+                        break;
+                    }
+                }
+                
+                PlayerInfo playerInfo1 = new PlayerInfo(username, rankingScore, status);
+                System.out.println("Thêm người chơi: " + playerInfo1);
+                playerList.add(playerInfo1);
+            }
+        }
+    }
+    
+    // ========== XỬ LÝ THÁCH ĐẤU ==========
+    
+    private void handleInvitationReceived(String[] parts) {
+        if (parts.length >= 2) {
+            String challengerUsername = parts[1];
+            
+            int choice = JOptionPane.showConfirmDialog(null, 
+                challengerUsername + " muốn thách đấu bạn. Bạn có đồng ý?", 
+                "Lời mời thách đấu", 
+                JOptionPane.YES_NO_OPTION);
+            
+            if (choice == JOptionPane.YES_OPTION) {
+                client.sendAcceptInvite(challengerUsername);
+            } else {
+                client.sendRejectInvite(challengerUsername);
+            }
+        }
+    }
+    
+    private void handleInviteAccepted(String[] parts) {
+        JOptionPane.showMessageDialog(null, 
+            "Lời mời thách đấu đã được chấp nhận!", 
+            "Thách đấu", 
+            JOptionPane.INFORMATION_MESSAGE);
+    }
+    
+    private void handleInviteRejected(String[] parts) {
+        String message = parts.length >= 2 ? parts[1] : "Lời mời thách đấu bị từ chối";
+        JOptionPane.showMessageDialog(null, message, "Thách đấu", JOptionPane.WARNING_MESSAGE);
+    }
+    
+    // ========== XỬ LÝ TRẬN ĐẤU ==========
+    
+    private void handleGameStart(String[] parts) {
+        if (parts.length >= 3) {
+            String player1 = parts[1];
+            String player2 = parts[2];
+            
+            inGame = true;
+            gameOpponent = currentUser.getUsername().equals(player1) ? player2 : player1;
+            
+            viewController.showGameView();
+        }
+    }
+    
+    private void handleRoundColors(String[] parts) {
+        if (parts.length >= 4) {
+            String color1 = parts[1];
+            String color2 = parts[2];
+            String color3 = parts[3];
+            
+            viewController.startNewRound(color1, color2, color3);
+        }
+    }
+    
+    private void handleRoundResult(String[] parts) {
+        if (parts.length >= 8) {
+            int roundNumber = Integer.parseInt(parts[1]);
+            float player1Score = Float.parseFloat(parts[2]);
+            float player2Score = Float.parseFloat(parts[3]);
+            String player1Colors = parts[4];
+            String player2Colors = parts[5];
+            long player1Time = Long.parseLong(parts[6]);
+            long player2Time = Long.parseLong(parts[7]);
+            
+            viewController.showRoundResult(roundNumber, player1Score, player2Score, 
+                                         player1Colors, player2Colors, player1Time, player2Time);
+        }
+    }
+    
+    private void handleGameOver(String[] parts) {
+        if (parts.length >= 5) {
+            float player1FinalScore = Float.parseFloat(parts[1]);
+            float player2FinalScore = Float.parseFloat(parts[2]);
+            String winner = parts[3];
+            String result = parts[4];
+            
+            inGame = false;
+            gameOpponent = null;
+            
+            viewController.showGameOver(player1FinalScore, player2FinalScore, winner, result);
+        }
+    }
+    
+    private void handleMatchAborted(String[] parts) {
+        if (parts.length >= 2) {
+            String quitterUsername = parts[1];
+            
+            inGame = false;
+            gameOpponent = null;
+            
+            JOptionPane.showMessageDialog(null, 
+                quitterUsername + " đã thoát trận, bạn đã thắng!", 
+                "Trận đấu kết thúc", 
+                JOptionPane.INFORMATION_MESSAGE);
+            
+            viewController.showLobbyView();
+        }
+    }
+    
+    // ========== XỬ LÝ BẢNG XẾP HẠNG ==========
+    
+    private void handleLeaderboardData(String[] parts) {
+        if (parts.length >= 2) {
+            String leaderboardData = parts[1];
+            viewController.showLeaderboard(leaderboardData);
+        }
+    }
+    
+    // ========== XỬ LÝ LỖI ==========
+    
+    private void handleError(String[] parts) {
+        if (parts.length >= 2) {
+            String errorMessage = parts[1];
+            JOptionPane.showMessageDialog(null, errorMessage, "Lỗi", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+    
+    // ========== CÁC PHƯƠNG THỨC GỬI LỆNH ==========
+    
+    public void login(String username, String password) {
+        currentUser = new User(username, password);
+        client.sendLogin(username, password);
+    }
+    
+    public void register(String username, String password) {
+        client.sendRegister(username, password);
+    }
+    
+    public void logout() {
+        client.sendLogout();
+        currentUser = null;
+        inGame = false;
+        gameOpponent = null;
+        viewController.showLoginView();
+    }
+    
+    public void invitePlayer(String targetUsername) {
+        client.sendInvite(targetUsername);
+    }
+    
+    public void quitMatch() {
+        client.sendQuitMatch();
+        inGame = false;
+        gameOpponent = null;
+        viewController.showLobbyView();
+    }
+    
+    public void submitAnswer(String color1, String color2, String color3, long timeTaken) {
+        client.sendSubmitAnswer(color1, color2, color3, timeTaken);
+    }
+    
+    public void requestRematch() {
+        client.sendRematch();
+    }
+    
+    public void leaveRematch() {
+        client.sendLeaveRematch();
+        viewController.showLobbyView();
+    }
+    
+    public void getLeaderboard() {
+        client.sendGetLeaderboard();
+    }
+    
+    // ========== GETTERS ==========
+    
+    public User getCurrentUser() {
+        return currentUser;
+    }
+    
+    public List<PlayerInfo> getPlayerList() {
+        return playerList;
+    }
+    
+    public boolean isInGame() {
+        return inGame;
+    }
+    
+    public String getGameOpponent() {
+        return gameOpponent;
+    }
+    
+    public ViewController getViewController() {
+        return viewController;
+    }
+}

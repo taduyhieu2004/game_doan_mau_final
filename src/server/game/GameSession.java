@@ -1,0 +1,490 @@
+package server.game;
+
+import server.main.Server;
+import server.network.ClientHandler;
+import data.dao.MatchDAO;
+import data.dao.RoundDAO;
+import data.dao.UserDAO;
+import data.impl.MatchDAOImpl;
+import data.impl.RoundDAOImpl;
+import data.impl.UserDAOImpl;
+import shared.model.Match;
+import shared.model.MatchStatus;
+import shared.model.Round;
+import shared.model.PlayerStatus;
+import shared.protocol.Protocol;
+
+import java.sql.Timestamp;
+import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Quản lý một trận đấu giữa hai người chơi
+ */
+public class GameSession {
+    private static final int TOTAL_ROUNDS = 5;
+    private static final int REMATCH_TIMEOUT_SECONDS = 10;
+    
+    private ClientHandler player1;
+    private ClientHandler player2;
+    private Server server;
+    
+    private Match match;
+    private int currentRound;
+    private boolean gameInProgress;
+    private boolean rematchInProgress;
+    
+    // Dữ liệu vòng chơi hiện tại
+    private String[] currentColors;
+    private Map<ClientHandler, PlayerAnswer> playerAnswers;
+    private CountDownLatch answerLatch;
+    
+    // Dữ liệu tái đấu
+    private Set<ClientHandler> rematchRequests;
+    private CountDownLatch rematchLatch;
+    
+    private MatchDAO matchDAO;
+    private RoundDAO roundDAO;
+    private UserDAO userDAO;
+    
+    public GameSession(ClientHandler player1, ClientHandler player2, Server server) {
+        this.player1 = player1;
+        this.player2 = player2;
+        this.server = server;
+        this.currentRound = 0;
+        this.gameInProgress = false;
+        this.rematchInProgress = false;
+        this.playerAnswers = new HashMap<>();
+        this.rematchRequests = new HashSet<>();
+        
+        this.matchDAO = new MatchDAOImpl();
+        this.roundDAO = new RoundDAOImpl();
+        this.userDAO = new UserDAOImpl();
+        
+        // Tạo trận đấu trong database
+        this.match = new Match(player1.getCurrentUser().getId(), player2.getCurrentUser().getId());
+        this.match.setStartTime(new Timestamp(System.currentTimeMillis()));
+        int matchId = matchDAO.createMatch(this.match);
+        this.match.setId(matchId);
+    }
+    
+    /**
+     * Bắt đầu trận đấu
+     */
+    public void startGame() {
+        gameInProgress = true;
+        currentRound = 1;
+        
+        // Gửi thông báo bắt đầu trận đấu
+        String gameStartMessage = Protocol.createGameStartCommand(
+            player1.getCurrentUser().getUsername(),
+            player2.getCurrentUser().getUsername()
+        );
+        
+        player1.sendMessage(gameStartMessage);
+        player2.sendMessage(gameStartMessage);
+        
+        // Bắt đầu vòng đầu tiên
+        startNextRound();
+    }
+    
+    /**
+     * Bắt đầu vòng chơi tiếp theo
+     */
+    private void startNextRound() {
+        if (currentRound > TOTAL_ROUNDS) {
+            endGame();
+            return;
+        }
+        
+        // Tạo 3 màu ngẫu nhiên
+        currentColors = generateRandomColors();
+        playerAnswers.clear();
+        
+        // Gửi màu sắc cho cả hai người chơi
+        String colorsMessage = Protocol.createRoundColorsCommand(
+            currentColors[0], currentColors[1], currentColors[2]
+        );
+        
+        player1.sendMessage(colorsMessage);
+        player2.sendMessage(colorsMessage);
+        
+        // Tạo latch để chờ câu trả lời từ cả hai người chơi
+        answerLatch = new CountDownLatch(2);
+        
+        // Tạo timer để xử lý timeout (15 giây cho mỗi vòng)
+        Timer timer = new Timer();
+        timer.schedule(new TimerTask() {
+            @Override
+            public void run() {
+                handleRoundTimeout();
+            }
+        }, 15000); // 15 giây timeout
+    }
+    
+    /**
+     * Xử lý khi hết thời gian vòng chơi
+     */
+    private void handleRoundTimeout() {
+        synchronized (this) {
+            if (answerLatch.getCount() > 0) {
+                // Xử lý những người chơi chưa trả lời
+                if (!playerAnswers.containsKey(player1)) {
+                    playerAnswers.put(player1, new PlayerAnswer("", "", "", 15000));
+                }
+                if (!playerAnswers.containsKey(player2)) {
+                    playerAnswers.put(player2, new PlayerAnswer("", "", "", 15000));
+                }
+                
+                answerLatch.countDown();
+                answerLatch.countDown();
+                
+                processRoundResults();
+            }
+        }
+    }
+    
+    /**
+     * Xử lý câu trả lời từ người chơi
+     */
+    public void submitPlayerAnswer(ClientHandler player, String color1, String color2, String color3, long timeTaken) {
+        synchronized (this) {
+            if (playerAnswers.containsKey(player)) {
+                return; // Đã nhận câu trả lời từ người chơi này
+            }
+            
+            playerAnswers.put(player, new PlayerAnswer(color1, color2, color3, timeTaken));
+            answerLatch.countDown();
+            
+            // Nếu cả hai người chơi đã trả lời, xử lý kết quả
+            if (answerLatch.getCount() == 0) {
+                processRoundResults();
+            }
+        }
+    }
+    
+    /**
+     * Xử lý kết quả vòng chơi
+     */
+    private void processRoundResults() {
+        PlayerAnswer answer1 = playerAnswers.get(player1);
+        PlayerAnswer answer2 = playerAnswers.get(player2);
+        
+        // Tính điểm cho từng người chơi
+        float score1 = calculateScore(answer1, currentColors);
+        float score2 = calculateScore(answer2, currentColors);
+        
+        // Lưu vòng chơi vào database
+        Round round = new Round(match.getId(), currentRound, score1, score2);
+        roundDAO.createRound(round);
+        
+        // Gửi kết quả vòng chơi
+        String roundResultMessage = Protocol.createRoundResultCommand(
+            currentRound,
+            score1,
+            score2,
+            answer1.toString(),
+            answer2.toString(),
+            answer1.timeTaken,
+            answer2.timeTaken
+        );
+        
+        player1.sendMessage(roundResultMessage);
+        player2.sendMessage(roundResultMessage);
+        
+        // Chuyển sang vòng tiếp theo sau 3 giây
+        Timer timer = new Timer();
+        timer.schedule(new TimerTask() {
+            @Override
+            public void run() {
+                currentRound++;
+                startNextRound();
+            }
+        }, 3000);
+    }
+    
+    /**
+     * Tính điểm cho câu trả lời của người chơi
+     */
+    private float calculateScore(PlayerAnswer answer, String[] correctColors) {
+        if (answer == null || answer.isEmpty()) {
+            return 0.0f;
+        }
+        
+        // Kiểm tra độ chính xác
+        boolean isCorrect = Arrays.equals(answer.getColors(), correctColors);
+        
+        if (!isCorrect) {
+            return 0.0f;
+        }
+        
+        // Nếu đúng, điểm phụ thuộc vào thời gian (càng nhanh càng tốt)
+        // Thời gian tối đa là 10 giây, điểm tối đa là 1.0
+        long maxTime = 10000; // 10 giây
+        long actualTime = Math.min(answer.timeTaken, maxTime);
+        
+        return 1.0f - (float) actualTime / maxTime * 0.5f; // Điểm từ 0.5 đến 1.0
+    }
+    
+    /**
+     * Kết thúc trận đấu
+     */
+    private void endGame() {
+        gameInProgress = false;
+        
+        // Tính điểm tổng
+        float totalScore1 = match.calculatePlayerScore(player1.getCurrentUser().getId());
+        float totalScore2 = match.calculatePlayerScore(player2.getCurrentUser().getId());
+        
+        // Xác định người thắng
+        String winner;
+        String result;
+        Integer winnerId = null;
+        
+        if (totalScore1 > totalScore2) {
+            winner = player1.getCurrentUser().getUsername();
+            winnerId = player1.getCurrentUser().getId();
+            result = "Thắng";
+            updateRankingScores(player1, player2, true);
+        } else if (totalScore2 > totalScore1) {
+            winner = player2.getCurrentUser().getUsername();
+            winnerId = player2.getCurrentUser().getId();
+            result = "Thắng";
+            updateRankingScores(player2, player1, true);
+        } else {
+            winner = "Hòa";
+            result = "Hòa";
+            updateRankingScores(player1, player2, false);
+        }
+        
+        // Cập nhật database
+        match.setPlayer1FinalScore(totalScore1);
+        match.setPlayer2FinalScore(totalScore2);
+        match.setWinnerId(winnerId);
+        match.setStatus(MatchStatus.COMPLETED);
+        matchDAO.updateMatch(match);
+        
+        // Cập nhật thống kê người chơi
+        userDAO.updateMatchStats(player1.getCurrentUser().getId(), totalScore1 >= totalScore2);
+        userDAO.updateMatchStats(player2.getCurrentUser().getId(), totalScore2 >= totalScore1);
+        
+        // Gửi kết quả cuối cùng
+        String gameOverMessage = Protocol.createGameOverCommand(
+            totalScore1, totalScore2, winner, result
+        );
+        
+        player1.sendMessage(gameOverMessage);
+        player2.sendMessage(gameOverMessage);
+        
+        // Bắt đầu quá trình tái đấu
+        startRematchProcess();
+    }
+    
+    /**
+     * Cập nhật điểm xếp hạng
+     */
+    private void updateRankingScores(ClientHandler winner, ClientHandler loser, boolean isWin) {
+        if (isWin) {
+            // Người thắng +10 điểm, người thua -5 điểm
+            int newWinnerScore = winner.getCurrentUser().getRankingScore() + 10;
+            int newLoserScore = Math.max(0, loser.getCurrentUser().getRankingScore() - 5);
+            
+            userDAO.updateRankingScore(winner.getCurrentUser().getId(), newWinnerScore);
+            userDAO.updateRankingScore(loser.getCurrentUser().getId(), newLoserScore);
+            
+            winner.getCurrentUser().setRankingScore(newWinnerScore);
+            loser.getCurrentUser().setRankingScore(newLoserScore);
+        } else {
+            // Hòa: cả hai +5 điểm
+            int newScore1 = player1.getCurrentUser().getRankingScore() + 5;
+            int newScore2 = player2.getCurrentUser().getRankingScore() + 5;
+            
+            userDAO.updateRankingScore(player1.getCurrentUser().getId(), newScore1);
+            userDAO.updateRankingScore(player2.getCurrentUser().getId(), newScore2);
+            
+            player1.getCurrentUser().setRankingScore(newScore1);
+            player2.getCurrentUser().setRankingScore(newScore2);
+        }
+    }
+    
+    /**
+     * Bắt đầu quá trình tái đấu
+     */
+    private void startRematchProcess() {
+        rematchInProgress = true;
+        rematchRequests.clear();
+        rematchLatch = new CountDownLatch(2);
+        
+        // Tạo timer cho timeout tái đấu
+        Timer timer = new Timer();
+        timer.schedule(new TimerTask() {
+            @Override
+            public void run() {
+                handleRematchTimeout();
+            }
+        }, REMATCH_TIMEOUT_SECONDS * 1000);
+    }
+    
+    /**
+     * Xử lý yêu cầu tái đấu
+     */
+    public void handleRematchRequest(ClientHandler player) {
+        if (!rematchInProgress) return;
+        
+        synchronized (this) {
+            rematchRequests.add(player);
+            rematchLatch.countDown();
+            
+            if (rematchLatch.getCount() == 0) {
+                // Cả hai đều đồng ý tái đấu
+                startNewGame();
+            }
+        }
+    }
+    
+    /**
+     * Xử lý từ chối tái đấu
+     */
+    public void handleLeaveRematch(ClientHandler player) {
+        if (!rematchInProgress) return;
+        
+        synchronized (this) {
+            rematchInProgress = false;
+            returnToLobby();
+        }
+    }
+    
+    /**
+     * Xử lý timeout tái đấu
+     */
+    private void handleRematchTimeout() {
+        synchronized (this) {
+            if (rematchInProgress) {
+                rematchInProgress = false;
+                returnToLobby();
+            }
+        }
+    }
+    
+    /**
+     * Bắt đầu trận đấu mới
+     */
+    private void startNewGame() {
+        rematchInProgress = false;
+        
+        // Tạo trận đấu mới
+        Match newMatch = new Match(player1.getCurrentUser().getId(), player2.getCurrentUser().getId());
+        newMatch.setStartTime(new Timestamp(System.currentTimeMillis()));
+        int matchId = matchDAO.createMatch(newMatch);
+        newMatch.setId(matchId);
+        
+        this.match = newMatch;
+        this.currentRound = 1;
+        this.gameInProgress = true;
+        
+        // Bắt đầu trận đấu mới
+        startGame();
+    }
+    
+    /**
+     * Đưa người chơi về sảnh chờ
+     */
+    private void returnToLobby() {
+        // Cập nhật trạng thái người chơi
+        player1.getCurrentUser().setStatus(PlayerStatus.ONLINE);
+        player2.getCurrentUser().setStatus(PlayerStatus.ONLINE);
+        
+        // Xóa game session
+        player1.setCurrentGameSession(null);
+        player2.setCurrentGameSession(null);
+        
+        // Cập nhật danh sách người chơi
+        server.broadcastToAll(createPlayerListUpdate());
+    }
+    
+    /**
+     * Xử lý khi người chơi thoát trận
+     */
+    public void handlePlayerQuit(ClientHandler quitter) {
+        if (!gameInProgress) return;
+        
+        gameInProgress = false;
+        rematchInProgress = false;
+        
+        ClientHandler winner = (quitter == player1) ? player2 : player1;
+        
+        // Cập nhật điểm xếp hạng
+        int winnerNewScore = winner.getCurrentUser().getRankingScore() + 1;
+        int quitterNewScore = Math.max(0, quitter.getCurrentUser().getRankingScore() - 1);
+        
+        userDAO.updateRankingScore(winner.getCurrentUser().getId(), winnerNewScore);
+        userDAO.updateRankingScore(quitter.getCurrentUser().getId(), quitterNewScore);
+        
+        winner.getCurrentUser().setRankingScore(winnerNewScore);
+        quitter.getCurrentUser().setRankingScore(quitterNewScore);
+        
+        // Cập nhật database
+        match.setStatus(MatchStatus.ABORTED);
+        match.setWinnerId(winner.getCurrentUser().getId());
+        matchDAO.updateMatch(match);
+        
+        // Thông báo cho người chơi còn lại
+        String quitMessage = Protocol.createMatchAbortedCommand(quitter.getCurrentUser().getUsername());
+        winner.sendMessage(quitMessage);
+        
+        // Đưa người chơi còn lại về sảnh chờ
+        winner.getCurrentUser().setStatus(PlayerStatus.ONLINE);
+        winner.setCurrentGameSession(null);
+        
+        // Cập nhật danh sách người chơi
+        server.broadcastToAll(createPlayerListUpdate());
+    }
+    
+    /**
+     * Tạo màu sắc ngẫu nhiên
+     */
+    private String[] generateRandomColors() {
+        String[] colors = {"Đỏ", "Xanh lá", "Xanh dương", "Vàng", "Tím", "Cam", "Hồng", "Nâu"};
+        List<String> colorList = new ArrayList<>(Arrays.asList(colors));
+        Collections.shuffle(colorList);
+        
+        return new String[]{colorList.get(0), colorList.get(1), colorList.get(2)};
+    }
+    
+    /**
+     * Tạo cập nhật danh sách người chơi
+     */
+    private String createPlayerListUpdate() {
+        // Implementation tương tự như trong ClientHandler
+        return ""; // Placeholder
+    }
+    
+    /**
+     * Class lưu trữ câu trả lời của người chơi
+     */
+    private static class PlayerAnswer {
+        String color1, color2, color3;
+        long timeTaken;
+        
+        PlayerAnswer(String color1, String color2, String color3, long timeTaken) {
+            this.color1 = color1;
+            this.color2 = color2;
+            this.color3 = color3;
+            this.timeTaken = timeTaken;
+        }
+        
+        String[] getColors() {
+            return new String[]{color1, color2, color3};
+        }
+        
+        boolean isEmpty() {
+            return color1.isEmpty() && color2.isEmpty() && color3.isEmpty();
+        }
+        
+        @Override
+        public String toString() {
+            return color1 + "," + color2 + "," + color3;
+        }
+    }
+}
