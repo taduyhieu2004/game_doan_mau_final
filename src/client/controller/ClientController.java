@@ -97,6 +97,12 @@ public class ClientController {
                     case Protocol.LEADERBOARD_DATA:
                         handleLeaderboardData(parts);
                         break;
+                    case Protocol.REMATCH_REQUEST:
+                        handleRematchRequest(parts);
+                        break;
+                    case Protocol.REMATCH_RESPONSE:
+                        handleRematchResponse(parts);
+                        break;
                     case Protocol.ERROR:
                         handleError(parts);
                         break;
@@ -234,7 +240,9 @@ public class ClientController {
             
             inGame = true;
             gameOpponent = currentUser.getUsername().equals(player1) ? player2 : player1;
-            
+            // Đảm bảo đóng mọi dialog kết thúc trận nếu còn
+            viewController.closeGameOverDialog();
+
             viewController.showGameView();
         }
     }
@@ -261,6 +269,7 @@ public class ClientController {
             
             viewController.showRoundResult(roundNumber, player1Score, player2Score, 
                                          player1Colors, player2Colors, player1Time, player2Time);
+            // Gửi ACK sẽ được thực hiện từ GameView sau khi popup đóng
         }
     }
     
@@ -274,6 +283,9 @@ public class ClientController {
             inGame = false;
             gameOpponent = null;
             
+            viewController.showGameOver(player1FinalScore, player2FinalScore, winner, result);
+            // Khi đã kết thúc, đảm bảo mọi dialog tái đấu cũ được đóng trước khi mở dialog mới
+            viewController.closeGameOverDialog();
             viewController.showGameOver(player1FinalScore, player2FinalScore, winner, result);
         }
     }
@@ -300,6 +312,49 @@ public class ClientController {
         if (parts.length >= 2) {
             String leaderboardData = parts[1];
             viewController.showLeaderboard(leaderboardData);
+        }
+    }
+    
+    // ========== XỬ LÝ TÁI ĐẤU ==========
+    
+    private void handleRematchRequest(String[] parts) {
+        if (parts.length >= 2) {
+            String requesterUsername = parts[1];
+            // Đóng hộp thoại kết thúc trận nếu đang mở để tránh chồng chéo
+            viewController.closeGameOverDialog();
+            // Popup xác nhận tái đấu (không auto-gửi leave nếu tắt bằng X)
+            int choice = JOptionPane.showConfirmDialog(null,
+                requesterUsername + " muốn tái đấu. Bạn có đồng ý?",
+                "Yêu cầu tái đấu",
+                JOptionPane.YES_NO_OPTION);
+            if (choice == JOptionPane.YES_OPTION) {
+                client.sendRematch();
+            } else if (choice == JOptionPane.NO_OPTION) {
+                client.sendLeaveRematch();
+            } // CANCEL/X: không gửi gì, chờ timeout server đưa về sảnh
+        }
+    }
+    
+    private void handleRematchResponse(String[] parts) {
+        if (parts.length >= 3) {
+            String responderUsername = parts[1];
+            boolean accepted = Boolean.parseBoolean(parts[2]);
+            
+            if (accepted) {
+                // Tắt dialog kết thúc trận (nếu còn)
+                viewController.closeGameOverDialog();
+                JOptionPane.showMessageDialog(null,
+                    responderUsername + " đã đồng ý tái đấu!",
+                    "Tái đấu",
+                    JOptionPane.INFORMATION_MESSAGE);
+            } else {
+                // Chỉ báo từ chối khi thực sự nhận Leave từ phía kia; nếu user tắt bằng X sẽ không gửi, server tự timeout
+                JOptionPane.showMessageDialog(null,
+                    responderUsername + " đã từ chối tái đấu. Về sảnh chờ.",
+                    "Tái đấu",
+                    JOptionPane.WARNING_MESSAGE);
+                viewController.showLobbyView();
+            }
         }
     }
     
@@ -339,7 +394,7 @@ public class ClientController {
         client.sendQuitMatch();
         inGame = false;
         gameOpponent = null;
-        viewController.showLobbyView();
+        // Không chuyển view ngay, chờ server xử lý và gửi MATCH_ABORTED
     }
     
     public void submitAnswer(String color1, String color2, String color3, long timeTaken) {
@@ -352,11 +407,20 @@ public class ClientController {
     
     public void leaveRematch() {
         client.sendLeaveRematch();
-        viewController.showLobbyView();
+        // Chỉ về sảnh nếu hiện không ở trong game
+        if (!inGame) {
+            viewController.showLobbyView();
+        }
     }
     
     public void getLeaderboard() {
         client.sendGetLeaderboard();
+    }
+    
+    // ========== TIỆN ÍCH GỬI ACK ==========
+    
+    public void sendRoundResultAck(int roundNumber) {
+        client.sendRoundResultAck(roundNumber);
     }
     
     // ========== GETTERS ==========

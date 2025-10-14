@@ -33,6 +33,7 @@ public class Protocol {
     public static final String ROUND_COLORS = "ROUND_COLORS";
     public static final String SUBMIT_ANSWER = "SUBMIT_ANSWER";
     public static final String ROUND_RESULT = "ROUND_RESULT";
+    public static final String ROUND_RESULT_ACK = "ROUND_RESULT_ACK";
     public static final String GAME_OVER = "GAME_OVER";
     
     // ========== LỆNH THOÁT TRẬN ==========
@@ -44,6 +45,8 @@ public class Protocol {
     public static final String LEAVE_REMATCH = "LEAVE_REMATCH";
     public static final String REMATCH_ACCEPTED = "REMATCH_ACCEPTED";
     public static final String REMATCH_REJECTED = "REMATCH_REJECTED";
+    public static final String REMATCH_REQUEST = "REMATCH_REQUEST";
+    public static final String REMATCH_RESPONSE = "REMATCH_RESPONSE";
     
     // ========== LỆNH BẢNG XẾP HẠNG ==========
     public static final String GET_LEADERBOARD = "GET_LEADERBOARD";
@@ -125,6 +128,13 @@ public class Protocol {
         return ROUND_RESULT + DELIMITER + roundNumber + DELIMITER + player1Score + DELIMITER + player2Score +
                DELIMITER + player1Colors + DELIMITER + player2Colors + DELIMITER + player1Time + DELIMITER + player2Time;
     }
+
+    /**
+     * Tạo lệnh ACK kết quả vòng chơi
+     */
+    public static String createRoundResultAckCommand(int roundNumber) {
+        return ROUND_RESULT_ACK + DELIMITER + roundNumber;
+    }
     
     /**
      * Tạo lệnh kết thúc trận đấu
@@ -154,6 +164,20 @@ public class Protocol {
      */
     public static String createLeaderboardDataCommand(String leaderboardData) {
         return LEADERBOARD_DATA + DELIMITER + leaderboardData;
+    }
+    
+    /**
+     * Tạo lệnh yêu cầu tái đấu
+     */
+    public static String createRematchRequestCommand(String requesterUsername) {
+        return REMATCH_REQUEST + DELIMITER + requesterUsername;
+    }
+    
+    /**
+     * Tạo lệnh phản hồi tái đấu
+     */
+    public static String createRematchResponseCommand(String responderUsername, boolean accepted) {
+        return REMATCH_RESPONSE + DELIMITER + responderUsername + DELIMITER + accepted;
     }
     
     /**

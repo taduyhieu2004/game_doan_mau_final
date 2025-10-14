@@ -8,7 +8,7 @@ import java.sql.SQLException;
  * Class quản lý kết nối đến cơ sở dữ liệu MySQL
  */
 public class DatabaseConnector {
-    private static final String DB_URL = "jdbc:mysql://localhost:3306/game_doan_mau";
+    private static final String DB_URL = "jdbc:mysql://localhost:3307/game_doan_mau";
     private static final String DB_USERNAME = "root";
     private static final String DB_PASSWORD = "hieu112004";
     private static final String DB_DRIVER = "com.mysql.cj.jdbc.Driver";

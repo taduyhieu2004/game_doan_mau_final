@@ -122,6 +122,15 @@ public class ViewController {
             gameView.showGameOver(player1FinalScore, player2FinalScore, winner, result);
         }
     }
+
+    /**
+     * Đóng dialog kết thúc trận (nếu đang mở)
+     */
+    public void closeGameOverDialog() {
+        if (gameView != null) {
+            gameView.closeGameOverDialog();
+        }
+    }
     
     /**
      * Hiển thị bảng xếp hạng

@@ -8,10 +8,7 @@ import data.dao.UserDAO;
 import data.impl.MatchDAOImpl;
 import data.impl.RoundDAOImpl;
 import data.impl.UserDAOImpl;
-import shared.model.Match;
-import shared.model.MatchStatus;
-import shared.model.Round;
-import shared.model.PlayerStatus;
+import shared.model.*;
 import shared.protocol.Protocol;
 
 import java.sql.Timestamp;
@@ -39,6 +36,10 @@ public class GameSession {
     private String[] currentColors;
     private Map<ClientHandler, PlayerAnswer> playerAnswers;
     private CountDownLatch answerLatch;
+    private Timer roundTimer;
+    private boolean roundResultProcessed;
+    private Set<ClientHandler> roundAcks;
+    private int lastResultRound;
     
     // Dữ liệu tái đấu
     private Set<ClientHandler> rematchRequests;
@@ -56,6 +57,7 @@ public class GameSession {
         this.gameInProgress = false;
         this.rematchInProgress = false;
         this.playerAnswers = new HashMap<>();
+        this.roundAcks = new HashSet<>();
         this.rematchRequests = new HashSet<>();
         
         this.matchDAO = new MatchDAOImpl();
@@ -101,6 +103,7 @@ public class GameSession {
         // Tạo 3 màu ngẫu nhiên
         currentColors = generateRandomColors();
         playerAnswers.clear();
+        roundResultProcessed = false;
         
         // Gửi màu sắc cho cả hai người chơi
         String colorsMessage = Protocol.createRoundColorsCommand(
@@ -114,8 +117,11 @@ public class GameSession {
         answerLatch = new CountDownLatch(2);
         
         // Tạo timer để xử lý timeout (15 giây cho mỗi vòng)
-        Timer timer = new Timer();
-        timer.schedule(new TimerTask() {
+        if (roundTimer != null) {
+            roundTimer.cancel();
+        }
+        roundTimer = new Timer();
+        roundTimer.schedule(new TimerTask() {
             @Override
             public void run() {
                 handleRoundTimeout();
@@ -128,6 +134,7 @@ public class GameSession {
      */
     private void handleRoundTimeout() {
         synchronized (this) {
+            if (roundResultProcessed) return;
             if (answerLatch.getCount() > 0) {
                 // Xử lý những người chơi chưa trả lời
                 if (!playerAnswers.containsKey(player1)) {
@@ -159,6 +166,9 @@ public class GameSession {
             
             // Nếu cả hai người chơi đã trả lời, xử lý kết quả
             if (answerLatch.getCount() == 0) {
+                if (roundTimer != null) {
+                    roundTimer.cancel();
+                }
                 processRoundResults();
             }
         }
@@ -168,6 +178,8 @@ public class GameSession {
      * Xử lý kết quả vòng chơi
      */
     private void processRoundResults() {
+        if (roundResultProcessed) return;
+        roundResultProcessed = true;
         PlayerAnswer answer1 = playerAnswers.get(player1);
         PlayerAnswer answer2 = playerAnswers.get(player2);
         
@@ -179,11 +191,15 @@ public class GameSession {
         Round round = new Round(match.getId(), currentRound, score1, score2);
         roundDAO.createRound(round);
         
-        // Gửi kết quả vòng chơi
+        // Tính điểm tổng cộng
+        float totalScore1 = match.calculatePlayerScore(player1.getCurrentUser().getId());
+        float totalScore2 = match.calculatePlayerScore(player2.getCurrentUser().getId());
+        
+        // Gửi kết quả vòng chơi với điểm tổng cộng
         String roundResultMessage = Protocol.createRoundResultCommand(
             currentRound,
-            score1,
-            score2,
+            totalScore1,
+            totalScore2,
             answer1.toString(),
             answer2.toString(),
             answer1.timeTaken,
@@ -193,15 +209,33 @@ public class GameSession {
         player1.sendMessage(roundResultMessage);
         player2.sendMessage(roundResultMessage);
         
-        // Chuyển sang vòng tiếp theo sau 3 giây
-        Timer timer = new Timer();
-        timer.schedule(new TimerTask() {
+        // Chuẩn bị chờ ACK từ hai bên hoặc timeout 3 giây
+        lastResultRound = currentRound;
+        roundAcks.clear();
+        Timer nextRoundTimer = new Timer();
+        nextRoundTimer.schedule(new TimerTask() {
             @Override
             public void run() {
-                currentRound++;
-                startNextRound();
+                proceedNextRoundIfReady(true);
             }
         }, 3000);
+    }
+
+    /**
+     * Nhận ACK kết quả vòng từ một client
+     */
+    public synchronized void submitRoundAck(ClientHandler player, int roundNumber) {
+        if (roundNumber != lastResultRound) return;
+        roundAcks.add(player);
+        proceedNextRoundIfReady(false);
+    }
+
+    private synchronized void proceedNextRoundIfReady(boolean forceByTimeout) {
+        if (currentRound != lastResultRound) return; // đã sang vòng mới
+        if (roundAcks.size() == 2 || forceByTimeout) {
+            currentRound++;
+            startNextRound();
+        }
     }
     
     /**
@@ -277,8 +311,7 @@ public class GameSession {
         player1.sendMessage(gameOverMessage);
         player2.sendMessage(gameOverMessage);
         
-        // Bắt đầu quá trình tái đấu
-        startRematchProcess();
+        // Không tự động gửi yêu cầu tái đấu; đợi người chơi chủ động gửi
     }
     
     /**
@@ -311,12 +344,17 @@ public class GameSession {
     /**
      * Bắt đầu quá trình tái đấu
      */
-    private void startRematchProcess() {
+    // Khởi tạo quá trình tái đấu khi có người gửi yêu cầu
+    private void startRematchInitiatedBy(ClientHandler requester) {
         rematchInProgress = true;
         rematchRequests.clear();
         rematchLatch = new CountDownLatch(2);
-        
-        // Tạo timer cho timeout tái đấu
+        rematchRequests.add(requester);
+        rematchLatch.countDown();
+        ClientHandler other = (requester == player1) ? player2 : player1;
+        // Gửi yêu cầu cho người còn lại và tắt mọi dialog kết thúc trận phía họ bằng cách báo "đã nhận yêu cầu"
+        other.sendMessage(Protocol.createRematchRequestCommand(requester.getCurrentUser().getUsername()));
+        // Timeout chờ phản hồi
         Timer timer = new Timer();
         timer.schedule(new TimerTask() {
             @Override
@@ -330,15 +368,22 @@ public class GameSession {
      * Xử lý yêu cầu tái đấu
      */
     public void handleRematchRequest(ClientHandler player) {
-        if (!rematchInProgress) return;
-        
         synchronized (this) {
+            if (!rematchInProgress) {
+                // Người chơi này khởi tạo tái đấu
+                startRematchInitiatedBy(player);
+                return;
+            }
+            // Đã có yêu cầu, đây là người còn lại đồng ý
             rematchRequests.add(player);
             rematchLatch.countDown();
-            
+            ClientHandler otherPlayer = (player == player1) ? player2 : player1;
             if (rematchLatch.getCount() == 0) {
-                // Cả hai đều đồng ý tái đấu
+                // Cả hai đều đồng ý -> bắt đầu game mới, KHÔNG gửi popup từ chối/đồng ý nữa để tránh chồng chéo
                 startNewGame();
+            } else {
+                String response = Protocol.createRematchResponseCommand(player.getCurrentUser().getUsername(), true);
+                otherPlayer.sendMessage(response);
             }
         }
     }
@@ -351,6 +396,12 @@ public class GameSession {
         
         synchronized (this) {
             rematchInProgress = false;
+            
+            // Gửi phản hồi từ chối cho người chơi còn lại
+            ClientHandler otherPlayer = (player == player1) ? player2 : player1;
+            String response = Protocol.createRematchResponseCommand(player.getCurrentUser().getUsername(), false);
+            otherPlayer.sendMessage(response);
+            
             returnToLobby();
         }
     }
@@ -407,7 +458,7 @@ public class GameSession {
      * Xử lý khi người chơi thoát trận
      */
     public void handlePlayerQuit(ClientHandler quitter) {
-        if (!gameInProgress) return;
+        if (!gameInProgress && !rematchInProgress) return;
         
         gameInProgress = false;
         rematchInProgress = false;
@@ -433,9 +484,12 @@ public class GameSession {
         String quitMessage = Protocol.createMatchAbortedCommand(quitter.getCurrentUser().getUsername());
         winner.sendMessage(quitMessage);
         
-        // Đưa người chơi còn lại về sảnh chờ
+        // Đưa cả hai người chơi về sảnh chờ với trạng thái ONLINE
         winner.getCurrentUser().setStatus(PlayerStatus.ONLINE);
         winner.setCurrentGameSession(null);
+        
+        quitter.getCurrentUser().setStatus(PlayerStatus.ONLINE);
+        quitter.setCurrentGameSession(null);
         
         // Cập nhật danh sách người chơi
         server.broadcastToAll(createPlayerListUpdate());
@@ -456,8 +510,32 @@ public class GameSession {
      * Tạo cập nhật danh sách người chơi
      */
     private String createPlayerListUpdate() {
-        // Implementation tương tự như trong ClientHandler
-        return ""; // Placeholder
+        List<User> allUsers = userDAO.getAllUsers();
+        StringBuilder playerListData = new StringBuilder();
+        
+        // Tạo map để tra cứu trạng thái online nhanh
+        Map<String, PlayerStatus> onlineStatusMap = new HashMap<>();
+        List<ClientHandler> connectedClients = server.getConnectedClients();
+        
+        for (ClientHandler client : connectedClients) {
+            if (client.isLoggedIn() && client.getCurrentUser() != null) {
+                onlineStatusMap.put(client.getCurrentUser().getUsername(), client.getCurrentUser().getStatus());
+            }
+        }
+        
+        for (int i = 0; i < allUsers.size(); i++) {
+            User user = allUsers.get(i);
+            if (i > 0) playerListData.append(";");
+            
+            // Sử dụng trạng thái từ memory nếu user đang online, ngược lại dùng OFFLINE
+            PlayerStatus status = onlineStatusMap.getOrDefault(user.getUsername(), PlayerStatus.OFFLINE);
+            
+            playerListData.append(user.getUsername())
+                         .append(",").append(user.getRankingScore())
+                         .append(",").append(status.getDisplayName());
+        }
+        
+        return Protocol.createUpdatePlayerListCommand(playerListData.toString());
     }
     
     /**

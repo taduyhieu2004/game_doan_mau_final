@@ -130,6 +130,13 @@ public class Client {
     public void sendSubmitAnswer(String color1, String color2, String color3, long timeTaken) {
         sendMessage(Protocol.createSubmitAnswerCommand(color1, color2, color3, timeTaken));
     }
+
+    /**
+     * Gửi ACK kết quả vòng
+     */
+    public void sendRoundResultAck(int roundNumber) {
+        sendMessage(Protocol.createRoundResultAckCommand(roundNumber));
+    }
     
     /**
      * Gửi lệnh thoát trận

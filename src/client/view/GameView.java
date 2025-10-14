@@ -24,6 +24,8 @@ public class GameView extends JPanel {
     private JButton[] colorButtons;
     private JButton quitButton;
     private JLabel scoreLabel;
+    private JDialog gameOverDialog;
+    private boolean closingByAction;
     
     // Dữ liệu trận đấu
     private int currentRound;
@@ -206,6 +208,11 @@ public class GameView extends JPanel {
         targetColors = new String[]{color1, color2, color3};
         selectedColors.clear();
         
+        // Dừng timer cũ nếu có
+        if (gameTimer != null) {
+            gameTimer.stop();
+        }
+        
         roundLabel.setText("Vòng " + currentRound + "/5");
         instructionLabel.setText("Ghi nhớ 3 màu sắc trong 5 giây!");
         
@@ -216,6 +223,7 @@ public class GameView extends JPanel {
         isMemorizingPhase = true;
         isAnsweringPhase = false;
         timeRemaining = 5;
+        timerLabel.setText("00:05"); // Reset hiển thị timer
         startTimer();
         
         // Ẩn panel chọn màu sắc
@@ -297,7 +305,7 @@ public class GameView extends JPanel {
         colorDisplayPanel.revalidate();
         colorDisplayPanel.repaint();
         
-        // Hiển thị panel chọn màu sắc
+        // Hiển thị panel chọn màu sắc (hiển thị rõ màu như giai đoạn ghi nhớ)
         colorSelectionPanel.setVisible(true);
         
         // Kích hoạt các nút màu sắc
@@ -307,6 +315,7 @@ public class GameView extends JPanel {
         
         // Bắt đầu đếm thời gian trả lời (10 giây)
         timeRemaining = 10;
+        timerLabel.setText("00:10"); // Reset hiển thị timer
         startTimer();
     }
     
@@ -375,14 +384,13 @@ public class GameView extends JPanel {
         
         isAnsweringPhase = false;
         
-        // Tạo thông báo kết quả
+        // Tạo thông báo kết quả dạng non-modal, auto-đóng sau 3 giây
         StringBuilder resultMessage = new StringBuilder();
         resultMessage.append("Kết quả vòng ").append(roundNumber).append(":\n\n");
         resultMessage.append("Bạn: ").append(String.format("%.1f điểm", player1Score))
                     .append(" (").append(player1Colors).append(")\n");
         resultMessage.append("Đối thủ: ").append(String.format("%.1f điểm", player2Score))
                    .append(" (").append(player2Colors).append(")\n\n");
-        
         if (player1Score > player2Score) {
             resultMessage.append("Bạn thắng vòng này!");
         } else if (player2Score > player1Score) {
@@ -390,17 +398,44 @@ public class GameView extends JPanel {
         } else {
             resultMessage.append("Vòng này hòa!");
         }
+        final JDialog dialog = new JDialog((Frame) SwingUtilities.getWindowAncestor(this), "Kết quả vòng " + roundNumber, true);
+        JTextArea textArea = new JTextArea(resultMessage.toString());
+        textArea.setEditable(false);
+        textArea.setFont(new Font("Arial", Font.PLAIN, 14));
+        dialog.getContentPane().add(new JScrollPane(textArea));
+        JButton ok = new JButton("OK");
+        ok.addActionListener(e -> dialog.dispose());
+        JPanel btn = new JPanel();
+        btn.add(ok);
+        dialog.getContentPane().add(btn, BorderLayout.SOUTH);
+        dialog.setSize(420, 260);
+        dialog.setLocationRelativeTo(this);
+
+        // Auto close sau 3 giây nếu người dùng không bấm
+        Timer autoClose = new Timer(3000, new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                if (dialog.isShowing()) dialog.dispose();
+            }
+        });
+        autoClose.setRepeats(false);
+        autoClose.start();
+
+        // Hiển thị dialog (modal theo frame chính)
+        dialog.setVisible(true);
+
+        // Gửi ACK sau khi dialog đã đóng
+        clientController.sendRoundResultAck(roundNumber);
         
-        JOptionPane.showMessageDialog(this, resultMessage.toString(),
-            "Kết quả vòng " + roundNumber, JOptionPane.INFORMATION_MESSAGE);
-        
-        // Cập nhật điểm số
+        // Cập nhật điểm số tổng cộng (server đã gửi điểm tổng cộng)
         scoreLabel.setText(String.format("Điểm: %.1f - %.1f", player1Score, player2Score));
         
         // Chuẩn bị cho vòng tiếp theo
         selectedColors.clear();
         instructionLabel.setText("Chuẩn bị vòng tiếp theo...");
     }
+
+    // (Không cần wrapper reflection nữa)
     
     /**
      * Hiển thị kết thúc trận đấu
@@ -427,18 +462,45 @@ public class GameView extends JPanel {
             gameOverMessage.append("\n\nBạn đã thua. Chúc may mắn lần sau!");
         }
         
-        // Hiển thị hộp thoại tái đấu
-        String[] options = {"Tái đấu", "Về sảnh chính"};
-        int choice = JOptionPane.showOptionDialog(this, gameOverMessage.toString(),
-            "Kết thúc trận đấu", JOptionPane.YES_NO_OPTION, JOptionPane.INFORMATION_MESSAGE,
-            null, options, options[0]);
-        
-        if (choice == 0) {
-            // Tái đấu
+        // Hiển thị lựa chọn Tái đấu / Về sảnh
+        if (gameOverDialog != null && gameOverDialog.isShowing()) {
+            gameOverDialog.dispose();
+        }
+        Frame owner = (Frame) SwingUtilities.getWindowAncestor(this);
+        gameOverDialog = new JDialog(owner, "Kết thúc trận đấu", true);
+        gameOverDialog.setLayout(new BorderLayout());
+        JTextArea textArea = new JTextArea(gameOverMessage.toString());
+        textArea.setEditable(false);
+        textArea.setFont(new Font("Arial", Font.PLAIN, 14));
+        gameOverDialog.add(new JScrollPane(textArea), BorderLayout.CENTER);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JButton rematchBtn = new JButton("Tái đấu");
+        JButton lobbyBtn = new JButton("Về sảnh");
+        buttons.add(rematchBtn);
+        buttons.add(lobbyBtn);
+        gameOverDialog.add(buttons, BorderLayout.SOUTH);
+        gameOverDialog.setSize(480, 300);
+        gameOverDialog.setLocationRelativeTo(this);
+        gameOverDialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        closingByAction = false;
+        // Không gửi bất kỳ lệnh mạng nào khi đóng bằng X, để controller quyết định
+        rematchBtn.addActionListener(e -> {
+            closingByAction = true;
+            gameOverDialog.dispose();
             clientController.requestRematch();
-        } else {
-            // Về sảnh chính
+        });
+        lobbyBtn.addActionListener(e -> {
+            closingByAction = true;
+            gameOverDialog.dispose();
             clientController.leaveRematch();
+        });
+        gameOverDialog.setVisible(true);
+    }
+
+    public void closeGameOverDialog() {
+        if (gameOverDialog != null && gameOverDialog.isShowing()) {
+            closingByAction = true;
+            gameOverDialog.dispose();
         }
     }
 }

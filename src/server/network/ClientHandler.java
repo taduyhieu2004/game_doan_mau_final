@@ -104,6 +104,9 @@ public class ClientHandler implements Runnable {
                 case Protocol.SUBMIT_ANSWER:
                     handleSubmitAnswer(parts);
                     break;
+                case Protocol.ROUND_RESULT_ACK:
+                    handleRoundResultAck(parts);
+                    break;
                 case Protocol.QUIT_MATCH:
                     handleQuitMatch();
                     break;
@@ -311,6 +314,18 @@ public class ClientHandler implements Runnable {
         
         currentGameSession.submitPlayerAnswer(this, color1, color2, color3, timeTaken);
     }
+
+    /**
+     * Xử lý ACK kết quả vòng từ client
+     */
+    private void handleRoundResultAck(String[] parts) {
+        if (currentGameSession == null) return;
+        if (parts.length != 2) return;
+        try {
+            int roundNumber = Integer.parseInt(parts[1]);
+            currentGameSession.submitRoundAck(this, roundNumber);
+        } catch (NumberFormatException ignored) {}
+    }
     
     /**
      * Xử lý thoát trận đấu
@@ -337,6 +352,12 @@ public class ClientHandler implements Runnable {
     private void handleLeaveRematch() {
         if (currentGameSession != null) {
             currentGameSession.handleLeaveRematch(this);
+        } else {
+            // Không còn session (trận đã kết thúc), đưa về sảnh
+            if (currentUser != null) {
+                currentUser.setStatus(PlayerStatus.ONLINE);
+                sendMessage(Protocol.createUpdatePlayerListCommand(""));
+            }
         }
     }
     
@@ -369,6 +390,7 @@ public class ClientHandler implements Runnable {
                 currentGameSession.handlePlayerQuit(this);
             }
             
+            // Chỉ set OFFLINE khi thực sự ngắt kết nối, không phải thoát phòng
             currentUser.setStatus(PlayerStatus.OFFLINE);
             broadcastPlayerListUpdate();
         }
