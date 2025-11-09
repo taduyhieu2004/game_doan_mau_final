@@ -122,6 +122,10 @@ public class ViewController {
      * Hiển thị view trận đấu
      */
     public void showGameView() {
+        // Reset game state khi bắt đầu game mới
+        if (gameView != null) {
+            gameView.resetGame();
+        }
         mainFrame.setContentPane(gameView);
         mainFrame.setTitle("Trận đấu - Game Đoán Màu Online");
         mainFrame.revalidate();

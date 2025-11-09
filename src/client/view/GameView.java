@@ -623,6 +623,42 @@ public class GameView extends JPanel {
     }
     
     /**
+     * Reset game state khi bắt đầu game mới
+     */
+    public void resetGame() {
+        currentRound = 0;
+        selectedColors.clear();
+        targetColors = null;
+        
+        // Dừng tất cả timer
+        if (gameTimer != null) {
+            gameTimer.stop();
+            gameTimer = null;
+        }
+        if (pulseTimer != null) {
+            pulseTimer.stop();
+            pulseTimer = null;
+        }
+        
+        // Reset UI
+        roundLabel.setText("Vòng 0/5");
+        scoreLabel.setText("Điểm: 0 - 0");
+        instructionLabel.setText("Chuẩn bị bắt đầu...");
+        
+        // Clear color display và selection
+        colorDisplayPanel.removeAll();
+        colorSelectionPanel.setVisible(false);
+        
+        // Disable color buttons
+        for (JButton button : colorButtons) {
+            button.setEnabled(false);
+        }
+        
+        colorDisplayPanel.revalidate();
+        colorDisplayPanel.repaint();
+    }
+    
+    /**
      * Bắt đầu vòng chơi mới
      */
     public void startNewRound(String color1, String color2, String color3) {

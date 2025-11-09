@@ -23,7 +23,8 @@ public class MusicPlayer {
         
         try {
             // Load file nhạc từ đường dẫn tuyệt đối
-            String musicPath = "C:\\Users\\DELL\\Downloads\\ltm\\src\\Outtro.wav";
+//            String musicPath = "C:\\Users\\DELL\\Downloads\\ltm\\src\\Outtro.wav";
+            String musicPath= "";
             File musicFile = new File(musicPath);
             
             if (musicFile.exists() && musicFile.isFile()) {

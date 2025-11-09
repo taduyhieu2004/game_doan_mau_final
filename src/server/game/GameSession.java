@@ -296,10 +296,9 @@ public class GameSession {
             return 0.0f;
         }
 
-        System.out.println("Tra loi:"+ Arrays.toString(answer.getColors()));
-        System.out.println("KET Qua:"+ Arrays.toString(correctColors));
+        Set<String> ans = new HashSet<>(Arrays.stream(answer.getColors()).toList());
         // Kiểm tra độ chính xác
-        boolean isCorrect = Arrays.equals(answer.getColors(), correctColors);
+        boolean isCorrect = ans.equals(new HashSet<>(Arrays.stream(correctColors).toList()));
         System.out.println(isCorrect);
         if (!isCorrect) {
             return 0.0f;
@@ -548,6 +547,10 @@ public class GameSession {
         
         winner.getCurrentUser().setRankingScore(winnerNewScore);
         quitter.getCurrentUser().setRankingScore(quitterNewScore);
+        
+        // Cập nhật thống kê trận đấu (totalMatches và wins)
+        userDAO.updateMatchStats(winner.getCurrentUser().getId(), true);  // Winner thắng
+        userDAO.updateMatchStats(quitter.getCurrentUser().getId(), false); // Quitter thua
         
         // Cập nhật database
         match.setStatus(MatchStatus.ABORTED);
