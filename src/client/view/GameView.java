@@ -2,6 +2,7 @@ package client.view;
 
 import client.controller.ClientController;
 import client.view.util.UIHelper;
+import client.view.util.MusicPlayer;
 
 import javax.swing.*;
 import java.awt.*;
@@ -9,6 +10,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 /**
  * View trận đấu với animation và giao diện đẹp
@@ -32,6 +34,18 @@ public class GameView extends JPanel {
     // Animation timer
     private Timer pulseTimer;
     private float pulseAlpha = 1.0f;
+    
+    // Particle effects cho background
+    private List<Particle> particles;
+    private Timer particleTimer;
+    private Random random;
+    
+    // Music player
+    private MusicPlayer musicPlayer;
+    
+    // Animated background gradient
+    private float gradientOffset = 0.0f;
+    private Timer gradientTimer;
     
     // Dữ liệu trận đấu
     private int currentRound;
@@ -60,10 +74,112 @@ public class GameView extends JPanel {
         this.selectedColors = new ArrayList<>();
         this.isMemorizingPhase = false;
         this.isAnsweringPhase = false;
+        this.particles = new ArrayList<>();
+        this.random = new Random();
+        
+        // Khởi tạo music player và phát nhạc nền
+        musicPlayer = new MusicPlayer();
+        musicPlayer.playBackgroundMusic();
         
         initializeComponents();
         setupLayout();
         setupEventHandlers();
+        startParticleEffects();
+        startGradientAnimation();
+    }
+    
+    /**
+     * Class Particle cho hiệu ứng background
+     */
+    private static class Particle {
+        float x, y;
+        float vx, vy;
+        float size;
+        Color color;
+        float alpha;
+        
+        Particle(float x, float y, float vx, float vy, float size, Color color) {
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+            this.size = size;
+            this.color = color;
+            this.alpha = 0.3f + (float) Math.random() * 0.4f;
+        }
+        
+        void update(int width, int height) {
+            x += vx;
+            y += vy;
+            
+            // Bounce off edges
+            if (x < 0 || x > width) vx = -vx;
+            if (y < 0 || y > height) vy = -vy;
+            
+            // Wrap around
+            if (x < 0) x = width;
+            if (x > width) x = 0;
+            if (y < 0) y = height;
+            if (y > height) y = 0;
+        }
+    }
+    
+    /**
+     * Khởi động particle effects
+     */
+    private void startParticleEffects() {
+        // Tạo particles
+        for (int i = 0; i < 30; i++) {
+            particles.add(new Particle(
+                random.nextFloat() * 1000,
+                random.nextFloat() * 700,
+                (random.nextFloat() - 0.5f) * 2,
+                (random.nextFloat() - 0.5f) * 2,
+                3 + random.nextFloat() * 5,
+                new Color(255, 255, 255, 100)
+            ));
+        }
+        
+        particleTimer = new Timer(16, e -> {
+            for (Particle p : particles) {
+                p.update(getWidth(), getHeight());
+            }
+            repaint();
+        });
+        particleTimer.start();
+    }
+    
+    /**
+     * Khởi động gradient animation
+     */
+    private void startGradientAnimation() {
+        gradientTimer = new Timer(50, e -> {
+            gradientOffset += 0.01f;
+            if (gradientOffset > 1.0f) gradientOffset = 0.0f;
+            repaint();
+        });
+        gradientTimer.start();
+    }
+    
+    /**
+     * Cleanup khi view bị đóng
+     */
+    public void cleanup() {
+        if (musicPlayer != null) {
+            musicPlayer.stopBackgroundMusic();
+        }
+        if (particleTimer != null) {
+            particleTimer.stop();
+        }
+        if (gradientTimer != null) {
+            gradientTimer.stop();
+        }
+        if (gameTimer != null) {
+            gameTimer.stop();
+        }
+        if (pulseTimer != null) {
+            pulseTimer.stop();
+        }
     }
     
     @Override
@@ -71,20 +187,89 @@ public class GameView extends JPanel {
         super.paintComponent(g);
         Graphics2D g2d = (Graphics2D) g.create();
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         
-        // Gradient background đẹp
-        UIHelper.paintGradientBackground(g2d, this,
-            new Color(255, 218, 185), // Peach
-            new Color(255, 160, 122)  // Light Salmon
-        );
+        int width = getWidth();
+        int height = getHeight();
+        
+        // Animated gradient background với nhiều màu
+        float offset = gradientOffset;
+        Color[] colors = {
+            new Color(255, 107, 107), // Coral Red
+            new Color(255, 159, 64),  // Orange
+            new Color(255, 206, 84),  // Yellow
+            new Color(75, 192, 192),   // Turquoise
+            new Color(54, 162, 235),   // Blue
+            new Color(153, 102, 255), // Purple
+            new Color(255, 107, 107)   // Loop back
+        };
+        
+        // Tạo gradient động với nhiều điểm dừng
+        int colorIndex = (int) (offset * (colors.length - 1));
+        float t = (offset * (colors.length - 1)) - colorIndex;
+        Color color1 = colors[colorIndex];
+        Color color2 = colors[(colorIndex + 1) % colors.length];
+        
+        // Interpolate giữa 2 màu
+        int r = (int) (color1.getRed() * (1 - t) + color2.getRed() * t);
+        int gr = (int) (color1.getGreen() * (1 - t) + color2.getGreen() * t);
+        int b = (int) (color1.getBlue() * (1 - t) + color2.getBlue() * t);
+        Color currentColor1 = new Color(r, gr, b);
+        
+        Color currentColor2 = colors[(colorIndex + 2) % colors.length];
+        
+        // Gradient với góc thay đổi
+        double angle = offset * Math.PI * 2;
+        float x1 = (float) (width / 2 + Math.cos(angle) * width * 0.5);
+        float y1 = (float) (height / 2 + Math.sin(angle) * height * 0.5);
+        float x2 = (float) (width / 2 - Math.cos(angle) * width * 0.5);
+        float y2 = (float) (height / 2 - Math.sin(angle) * height * 0.5);
+        
+        GradientPaint gradient = new GradientPaint(x1, y1, currentColor1, x2, y2, currentColor2);
+        g2d.setPaint(gradient);
+        g2d.fillRect(0, 0, width, height);
+        
+        // Vẽ particles
+        g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.6f));
+        for (Particle p : particles) {
+            g2d.setColor(new Color(p.color.getRed(), p.color.getGreen(), p.color.getBlue(), 
+                (int) (p.alpha * 255)));
+            g2d.fillOval((int) (p.x - p.size / 2), (int) (p.y - p.size / 2), 
+                (int) p.size, (int) p.size);
+        }
         
         g2d.dispose();
     }
     
     private void initializeComponents() {
-        // Label vòng chơi với style đẹp
-        roundLabel = new JLabel("Vòng 1/5");
-        roundLabel.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        // Label vòng chơi với style đẹp và animation
+        roundLabel = new JLabel("Vòng 1/5") {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                
+                // Text shadow
+                g2d.setColor(new Color(0, 0, 0, 100));
+                g2d.setFont(getFont());
+                FontMetrics fm = g2d.getFontMetrics();
+                int x = (getWidth() - fm.stringWidth(getText())) / 2;
+                int y = ((getHeight() - fm.getHeight()) / 2) + fm.getAscent();
+                g2d.drawString(getText(), x + 2, y + 2);
+                
+                // Main text với gradient
+                GradientPaint textGradient = new GradientPaint(
+                    0, 0, new Color(25, 25, 112),
+                    getWidth(), getHeight(), new Color(70, 130, 180)
+                );
+                g2d.setPaint(textGradient);
+                g2d.drawString(getText(), x, y);
+                
+                g2d.dispose();
+            }
+        };
+        roundLabel.setFont(new Font("Segoe UI", Font.BOLD, 26));
         roundLabel.setForeground(new Color(25, 25, 112));
         
         // Label thời gian với pulse animation
@@ -164,39 +349,90 @@ public class GameView extends JPanel {
         for (int i = 0; i < AVAILABLE_COLORS.length; i++) {
             final int index = i;
             colorButtons[i] = new JButton(AVAILABLE_COLORS[i]) {
+                private float scale = 1.0f;
+                private Timer pulseTimer;
+                
                 @Override
                 protected void paintComponent(Graphics g) {
                     Graphics2D g2d = (Graphics2D) g.create();
                     g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
                     
                     Color baseColor = COLOR_VALUES[index];
-                    Color drawColor = getModel().isPressed() ? baseColor.darker() :
-                                     (getModel().isRollover() ? baseColor.brighter() : baseColor);
+                    boolean isHover = getModel().isRollover();
+                    boolean isPressed = getModel().isPressed();
                     
-                    // Bo tròn với shadow
-                    int arc = 15;
+                    // Animation scale khi hover
+                    if (isHover && scale < 1.1f) {
+                        scale += 0.05f;
+                        if (scale > 1.1f) scale = 1.1f;
+                    } else if (!isHover && scale > 1.0f) {
+                        scale -= 0.05f;
+                        if (scale < 1.0f) scale = 1.0f;
+                    }
+                    
+                    Color drawColor = isPressed ? baseColor.darker().darker() :
+                                     (isHover ? baseColor.brighter() : baseColor);
+                    
+                    // Tính toán kích thước với scale
+                    int w = (int) (getWidth() * scale);
+                    int h = (int) (getHeight() * scale);
+                    int x = (getWidth() - w) / 2;
+                    int y = (getHeight() - h) / 2;
+                    
+                    // Bo tròn với shadow lớn hơn khi hover
+                    int arc = 20;
+                    int shadowOffset = isHover ? 6 : 4;
                     java.awt.geom.RoundRectangle2D roundedRect = new java.awt.geom.RoundRectangle2D.Float(
-                        2, 2, getWidth() - 4, getHeight() - 4, arc, arc
+                        x, y, w, h, arc, arc
                     );
                     
-                    // Shadow
-                    g2d.setColor(new Color(0, 0, 0, 50));
+                    // Shadow với blur effect
+                    g2d.setColor(new Color(0, 0, 0, isHover ? 80 : 50));
                     g2d.fill(new java.awt.geom.RoundRectangle2D.Float(
-                        4, 4, getWidth() - 4, getHeight() - 4, arc, arc
+                        x + shadowOffset, y + shadowOffset, w, h, arc, arc
                     ));
                     
-                    // Background
-                    g2d.setColor(drawColor);
+                    // Gradient background
+                    GradientPaint gradient = new GradientPaint(
+                        x, y, drawColor,
+                        x + w, y + h, drawColor.darker()
+                    );
+                    g2d.setPaint(gradient);
                     g2d.fill(roundedRect);
                     
-                    // Border
-                    g2d.setColor(drawColor.darker());
-                    g2d.setStroke(new BasicStroke(2));
+                    // Border sáng hơn khi hover
+                    g2d.setColor(isHover ? drawColor.brighter() : drawColor.darker());
+                    g2d.setStroke(new BasicStroke(isHover ? 3 : 2));
                     g2d.draw(roundedRect);
+                    
+                    // Glow effect khi hover
+                    if (isHover) {
+                        g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.3f));
+                        g2d.setColor(Color.WHITE);
+                        g2d.setStroke(new BasicStroke(1));
+                        g2d.draw(roundedRect);
+                        g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f));
+                    }
                     
                     g2d.dispose();
                     
+                    // Text với shadow
                     super.paintComponent(g);
+                }
+                
+                @Override
+                public void addNotify() {
+                    super.addNotify();
+                    // Pulse animation khi enabled
+                    if (isEnabled() && pulseTimer == null) {
+                        pulseTimer = new Timer(100, e -> {
+                            if (isEnabled() && !getModel().isRollover()) {
+                                repaint();
+                            }
+                        });
+                        pulseTimer.start();
+                    }
                 }
             };
             colorButtons[i].setForeground(Color.WHITE);
@@ -218,9 +454,30 @@ public class GameView extends JPanel {
             140, 40
         );
         
-        // Label điểm số
-        scoreLabel = new JLabel("Điểm: 0 - 0");
-        scoreLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        // Label điểm số với style đẹp
+        scoreLabel = new JLabel("Điểm: 0 - 0") {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                
+                // Text shadow
+                g2d.setColor(new Color(0, 0, 0, 80));
+                g2d.setFont(getFont());
+                FontMetrics fm = g2d.getFontMetrics();
+                int x = (getWidth() - fm.stringWidth(getText())) / 2;
+                int y = ((getHeight() - fm.getHeight()) / 2) + fm.getAscent();
+                g2d.drawString(getText(), x + 1, y + 1);
+                
+                // Main text
+                g2d.setColor(getForeground());
+                g2d.drawString(getText(), x, y);
+                
+                g2d.dispose();
+            }
+        };
+        scoreLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
         scoreLabel.setForeground(new Color(25, 25, 112));
     }
     

@@ -298,7 +298,7 @@ public class ClientHandler implements Runnable {
      */
     private void handleSubmitAnswer(String[] parts) {
         if (currentGameSession == null) {
-            sendMessage(Protocol.createErrorCommand("Bạn không trong trận đấu nào"));
+
             return;
         }
         

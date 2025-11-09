@@ -66,6 +66,67 @@ public class LobbyView extends JPanel {
         playerTable = new JTable(tableModel) {
             @Override
             public Component prepareRenderer(javax.swing.table.TableCellRenderer renderer, int row, int column) {
+                // Cột trạng thái (cột 2) - hiển thị nút màu
+                if (column == 2) {
+                    Object value = getValueAt(row, column);
+                    final String status = value != null ? value.toString() : "";
+                    
+                    JPanel statusPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+                    statusPanel.setOpaque(false);
+                    
+                    // Xác định màu dựa trên trạng thái
+                    final Color statusColor;
+                    if (status.equals(PlayerStatus.ONLINE.getDisplayName())) {
+                        statusColor = new Color(46, 204, 113); // Xanh lá
+                    } else if (status.equals(PlayerStatus.PLAYING.getDisplayName())) {
+                        statusColor = new Color(241, 196, 15); // Vàng
+                    } else {
+                        statusColor = new Color(231, 76, 60); // Đỏ
+                    }
+                    
+                    JLabel statusButton = new JLabel() {
+                        @Override
+                        protected void paintComponent(Graphics g) {
+                            Graphics2D g2d = (Graphics2D) g.create();
+                            g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                            
+                            // Vẽ nút tròn với màu tương ứng
+                            int size = Math.min(getWidth() - 10, getHeight() - 6);
+                            int x = (getWidth() - size) / 2;
+                            int y = (getHeight() - size) / 2;
+                            
+                            g2d.setColor(statusColor);
+                            g2d.fillOval(x, y, size, size);
+                            
+                            // Border nhẹ
+                            g2d.setColor(statusColor.darker());
+                            g2d.setStroke(new BasicStroke(1.5f));
+                            g2d.drawOval(x, y, size, size);
+                            
+                            g2d.dispose();
+                        }
+                    };
+                    
+                    statusButton.setPreferredSize(new Dimension(20, 20));
+                    statusButton.setOpaque(false);
+                    statusPanel.add(statusButton);
+                    
+                    // Set background cho panel dựa trên selection
+                    if (isRowSelected(row)) {
+                        statusPanel.setBackground(new Color(100, 149, 237));
+                    } else {
+                        if (row % 2 == 0) {
+                            statusPanel.setBackground(new Color(245, 245, 255));
+                        } else {
+                            statusPanel.setBackground(Color.WHITE);
+                        }
+                    }
+                    statusPanel.setOpaque(true);
+                    
+                    return statusPanel;
+                }
+                
+                // Các cột khác - render bình thường
                 Component c = super.prepareRenderer(renderer, row, column);
                 // Đảm bảo component không trong suốt để text hiển thị
                 if (c instanceof JComponent) {

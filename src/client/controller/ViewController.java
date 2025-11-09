@@ -108,6 +108,10 @@ public class ViewController {
      * Hiển thị view sảnh chờ
      */
     public void showLobbyView() {
+        // Cleanup GameView nếu đang hiển thị
+        if (gameView != null) {
+            gameView.cleanup();
+        }
         mainFrame.setContentPane(lobbyView);
         mainFrame.setTitle("Sảnh chờ - Game Đoán Màu Online");
         mainFrame.revalidate();
@@ -198,6 +202,10 @@ public class ViewController {
      * Đóng ứng dụng
      */
     public void closeApplication() {
+        // Cleanup tất cả resources
+        if (gameView != null) {
+            gameView.cleanup();
+        }
         mainFrame.dispose();
         System.exit(0);
     }
