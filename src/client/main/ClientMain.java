@@ -2,7 +2,7 @@ package client.main;
 
 import client.controller.ClientController;
 
-import javax.swing.*;
+import javax.swing.*;;
 
 /**
  * Main class để khởi động client

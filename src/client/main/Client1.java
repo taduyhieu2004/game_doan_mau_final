@@ -5,6 +5,7 @@ import client.controller.ClientController;
 import javax.swing.*;
 
 public class Client1 {
+
   public static void main(String[] args) {
     // Thiết lập look and feel
     try {

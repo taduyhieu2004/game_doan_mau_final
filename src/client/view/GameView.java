@@ -1,6 +1,7 @@
 package client.view;
 
 import client.controller.ClientController;
+import client.view.util.UIHelper;
 
 import javax.swing.*;
 import java.awt.*;
@@ -10,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * View trận đấu
+ * View trận đấu với animation và giao diện đẹp
  */
 public class GameView extends JPanel {
     private ClientController clientController;
@@ -25,7 +26,12 @@ public class GameView extends JPanel {
     private JButton quitButton;
     private JLabel scoreLabel;
     private JDialog gameOverDialog;
+    private JDialog currentRoundResultDialog; // Dialog kết quả vòng hiện tại
     private boolean closingByAction;
+    
+    // Animation timer
+    private Timer pulseTimer;
+    private float pulseAlpha = 1.0f;
     
     // Dữ liệu trận đấu
     private int currentRound;
@@ -60,87 +66,211 @@ public class GameView extends JPanel {
         setupEventHandlers();
     }
     
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Graphics2D g2d = (Graphics2D) g.create();
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        
+        // Gradient background đẹp
+        UIHelper.paintGradientBackground(g2d, this,
+            new Color(255, 218, 185), // Peach
+            new Color(255, 160, 122)  // Light Salmon
+        );
+        
+        g2d.dispose();
+    }
+    
     private void initializeComponents() {
-        // Label vòng chơi
+        // Label vòng chơi với style đẹp
         roundLabel = new JLabel("Vòng 1/5");
-        roundLabel.setFont(new Font("Arial", Font.BOLD, 20));
+        roundLabel.setFont(new Font("Segoe UI", Font.BOLD, 22));
         roundLabel.setForeground(new Color(25, 25, 112));
         
-        // Label thời gian
-        timerLabel = new JLabel("00:00");
-        timerLabel.setFont(new Font("Arial", Font.BOLD, 24));
-        timerLabel.setForeground(Color.RED);
+        // Label thời gian với pulse animation
+        timerLabel = new JLabel("00:00") {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                
+                int currentTime = GameView.this.timeRemaining;
+                
+                // Pulse effect khi sắp hết thời gian
+                if (currentTime <= 5 && currentTime > 0) {
+                    float alpha = (float) (0.7 + 0.3 * Math.sin(System.currentTimeMillis() / 200.0));
+                    g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+                    Color pulseColor = currentTime <= 3 ? Color.RED : Color.ORANGE;
+                    g2d.setColor(pulseColor);
+                } else {
+                    g2d.setColor(getForeground());
+                }
+                
+                FontMetrics fm = g2d.getFontMetrics(getFont());
+                int x = (getWidth() - fm.stringWidth(getText())) / 2;
+                int y = ((getHeight() - fm.getHeight()) / 2) + fm.getAscent();
+                g2d.drawString(getText(), x, y);
+                
+                g2d.dispose();
+            }
+        };
+        timerLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
+        timerLabel.setForeground(new Color(220, 20, 60));
+        timerLabel.setHorizontalAlignment(SwingConstants.CENTER);
         
         // Label hướng dẫn
         instructionLabel = new JLabel("Chuẩn bị...");
-        instructionLabel.setFont(new Font("Arial", Font.PLAIN, 16));
-        instructionLabel.setForeground(Color.BLACK);
+        instructionLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        instructionLabel.setForeground(new Color(70, 70, 70));
+        instructionLabel.setHorizontalAlignment(SwingConstants.CENTER);
         
-        // Panel hiển thị màu sắc cần nhớ
-        colorDisplayPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 20, 20));
-        colorDisplayPanel.setBackground(Color.WHITE);
-        colorDisplayPanel.setBorder(BorderFactory.createTitledBorder(
-            BorderFactory.createLineBorder(new Color(25, 25, 112), 2),
-            "Màu sắc cần nhớ",
-            javax.swing.border.TitledBorder.CENTER,
-            javax.swing.border.TitledBorder.TOP,
-            new Font("Arial", Font.BOLD, 16),
-            new Color(25, 25, 112)
-        ));
+        // Panel hiển thị màu sắc cần nhớ với glassmorphism
+        colorDisplayPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 25, 25)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                UIHelper.paintRoundedGradient(g2d, 0, 0, getWidth(), getHeight(), 25,
+                    new Color(255, 255, 255, 240),
+                    new Color(255, 255, 255, 200)
+                );
+                g2d.dispose();
+            }
+        };
+        colorDisplayPanel.setOpaque(false);
+        colorDisplayPanel.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
         
         // Panel chọn màu sắc
-        colorSelectionPanel = new JPanel(new GridLayout(2, 4, 10, 10));
-        colorSelectionPanel.setBackground(Color.WHITE);
-        colorSelectionPanel.setBorder(BorderFactory.createTitledBorder(
-            BorderFactory.createLineBorder(new Color(25, 25, 112), 2),
-            "Chọn 3 màu sắc",
-            javax.swing.border.TitledBorder.CENTER,
-            javax.swing.border.TitledBorder.TOP,
-            new Font("Arial", Font.BOLD, 16),
-            new Color(25, 25, 112)
-        ));
+        colorSelectionPanel = new JPanel(new GridLayout(2, 4, 15, 15)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                UIHelper.paintRoundedGradient(g2d, 0, 0, getWidth(), getHeight(), 25,
+                    new Color(255, 255, 255, 240),
+                    new Color(255, 255, 255, 200)
+                );
+                g2d.dispose();
+            }
+        };
+        colorSelectionPanel.setOpaque(false);
+        colorSelectionPanel.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
         
-        // Tạo nút màu sắc
+        // Tạo nút màu sắc với style đẹp
         colorButtons = new JButton[AVAILABLE_COLORS.length];
         for (int i = 0; i < AVAILABLE_COLORS.length; i++) {
-            colorButtons[i] = new JButton(AVAILABLE_COLORS[i]);
-            colorButtons[i].setBackground(COLOR_VALUES[i]);
+            final int index = i;
+            colorButtons[i] = new JButton(AVAILABLE_COLORS[i]) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2d = (Graphics2D) g.create();
+                    g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    
+                    Color baseColor = COLOR_VALUES[index];
+                    Color drawColor = getModel().isPressed() ? baseColor.darker() :
+                                     (getModel().isRollover() ? baseColor.brighter() : baseColor);
+                    
+                    // Bo tròn với shadow
+                    int arc = 15;
+                    java.awt.geom.RoundRectangle2D roundedRect = new java.awt.geom.RoundRectangle2D.Float(
+                        2, 2, getWidth() - 4, getHeight() - 4, arc, arc
+                    );
+                    
+                    // Shadow
+                    g2d.setColor(new Color(0, 0, 0, 50));
+                    g2d.fill(new java.awt.geom.RoundRectangle2D.Float(
+                        4, 4, getWidth() - 4, getHeight() - 4, arc, arc
+                    ));
+                    
+                    // Background
+                    g2d.setColor(drawColor);
+                    g2d.fill(roundedRect);
+                    
+                    // Border
+                    g2d.setColor(drawColor.darker());
+                    g2d.setStroke(new BasicStroke(2));
+                    g2d.draw(roundedRect);
+                    
+                    g2d.dispose();
+                    
+                    super.paintComponent(g);
+                }
+            };
             colorButtons[i].setForeground(Color.WHITE);
-            colorButtons[i].setFont(new Font("Arial", Font.BOLD, 12));
-            colorButtons[i].setPreferredSize(new Dimension(80, 40));
+            colorButtons[i].setFont(new Font("Segoe UI", Font.BOLD, 13));
+            colorButtons[i].setPreferredSize(new Dimension(100, 50));
+            colorButtons[i].setContentAreaFilled(false);
+            colorButtons[i].setBorderPainted(false);
+            colorButtons[i].setFocusPainted(false);
+            colorButtons[i].setCursor(new Cursor(Cursor.HAND_CURSOR));
             colorButtons[i].setEnabled(false);
         }
         
         // Nút thoát trận
-        quitButton = new JButton("Thoát trận");
-        quitButton.setFont(new Font("Arial", Font.BOLD, 14));
-        quitButton.setPreferredSize(new Dimension(120, 35));
-        quitButton.setBackground(new Color(220, 20, 60));
-        quitButton.setForeground(Color.WHITE);
+        quitButton = UIHelper.createStyledButton(
+            "Thoát trận",
+            new Color(220, 20, 60),
+            new Color(255, 69, 0),
+            Color.WHITE,
+            140, 40
+        );
         
         // Label điểm số
         scoreLabel = new JLabel("Điểm: 0 - 0");
-        scoreLabel.setFont(new Font("Arial", Font.BOLD, 16));
+        scoreLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
         scoreLabel.setForeground(new Color(25, 25, 112));
     }
     
     private void setupLayout() {
         setLayout(new BorderLayout());
-        setBackground(new Color(240, 248, 255));
+        setOpaque(false);
         
-        // Panel header
-        JPanel headerPanel = new JPanel(new BorderLayout());
-        headerPanel.setBackground(new Color(240, 248, 255));
-        headerPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 10, 20));
+        // Panel header với glassmorphism
+        JPanel headerPanel = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2d.setColor(new Color(255, 255, 255, 180));
+                g2d.fillRect(0, 0, getWidth(), getHeight());
+                g2d.dispose();
+            }
+        };
+        headerPanel.setOpaque(false);
+        headerPanel.setBorder(BorderFactory.createEmptyBorder(20, 25, 15, 25));
         
-        JPanel leftPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        leftPanel.setBackground(new Color(240, 248, 255));
+        JPanel leftPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 15, 0));
+        leftPanel.setOpaque(false);
         leftPanel.add(roundLabel);
         leftPanel.add(scoreLabel);
         
-        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        rightPanel.setBackground(new Color(240, 248, 255));
-        rightPanel.add(timerLabel);
+        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 15, 0));
+        rightPanel.setOpaque(false);
+        
+        // Panel timer với background
+        JPanel timerPanel = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                java.awt.geom.RoundRectangle2D roundedRect = new java.awt.geom.RoundRectangle2D.Float(
+                    0, 0, getWidth(), getHeight(), 15, 15
+                );
+                g2d.setColor(new Color(255, 255, 255, 220));
+                g2d.fill(roundedRect);
+                g2d.dispose();
+            }
+        };
+        timerPanel.setOpaque(false);
+        timerPanel.setBorder(BorderFactory.createEmptyBorder(5, 15, 5, 15));
+        timerPanel.add(timerLabel);
+        
+        rightPanel.add(timerPanel);
         rightPanel.add(quitButton);
         
         headerPanel.add(leftPanel, BorderLayout.WEST);
@@ -150,24 +280,59 @@ public class GameView extends JPanel {
         
         // Panel chính
         JPanel mainPanel = new JPanel(new BorderLayout());
-        mainPanel.setBackground(new Color(240, 248, 255));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        mainPanel.setOpaque(false);
+        mainPanel.setBorder(BorderFactory.createEmptyBorder(25, 25, 25, 25));
         
         // Panel hướng dẫn
-        JPanel instructionPanel = new JPanel();
-        instructionPanel.setBackground(new Color(240, 248, 255));
+        JPanel instructionPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                java.awt.geom.RoundRectangle2D roundedRect = new java.awt.geom.RoundRectangle2D.Float(
+                    0, 0, getWidth(), getHeight(), 20, 20
+                );
+                g2d.setColor(new Color(255, 255, 255, 200));
+                g2d.fill(roundedRect);
+                g2d.dispose();
+            }
+        };
+        instructionPanel.setOpaque(false);
+        instructionPanel.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
         instructionPanel.add(instructionLabel);
         
         mainPanel.add(instructionPanel, BorderLayout.NORTH);
         
-        // Panel hiển thị màu sắc
-        mainPanel.add(colorDisplayPanel, BorderLayout.CENTER);
+        // Panel hiển thị màu sắc với title
+        JPanel displayWrapper = new JPanel(new BorderLayout());
+        displayWrapper.setOpaque(false);
+        
+        JLabel displayTitle = new JLabel("Màu sắc cần nhớ");
+        displayTitle.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        displayTitle.setForeground(new Color(25, 25, 112));
+        displayTitle.setHorizontalAlignment(SwingConstants.CENTER);
+        displayTitle.setBorder(BorderFactory.createEmptyBorder(0, 0, 15, 0));
+        displayWrapper.add(displayTitle, BorderLayout.NORTH);
+        displayWrapper.add(colorDisplayPanel, BorderLayout.CENTER);
+        
+        mainPanel.add(displayWrapper, BorderLayout.CENTER);
         
         // Panel chọn màu sắc
+        JLabel selectionTitle = new JLabel("Chọn 3 màu sắc");
+        selectionTitle.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        selectionTitle.setForeground(new Color(25, 25, 112));
+        selectionTitle.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
+        
+        JPanel selectionWrapper = new JPanel(new BorderLayout());
+        selectionWrapper.setOpaque(false);
+        selectionWrapper.add(selectionTitle, BorderLayout.NORTH);
+        selectionWrapper.add(colorSelectionPanel, BorderLayout.CENTER);
+        
         for (JButton button : colorButtons) {
             colorSelectionPanel.add(button);
         }
-        mainPanel.add(colorSelectionPanel, BorderLayout.SOUTH);
+        mainPanel.add(selectionWrapper, BorderLayout.SOUTH);
         
         add(mainPanel, BorderLayout.CENTER);
     }
@@ -204,6 +369,12 @@ public class GameView extends JPanel {
      * Bắt đầu vòng chơi mới
      */
     public void startNewRound(String color1, String color2, String color3) {
+        // Kiểm tra xem còn trong game không
+        if (!clientController.isInGame()) {
+            System.out.println("Bỏ qua startNewRound trong GameView vì đã thoát trận");
+            return;
+        }
+        
         currentRound++;
         targetColors = new String[]{color1, color2, color3};
         selectedColors.clear();
@@ -231,17 +402,14 @@ public class GameView extends JPanel {
     }
     
     /**
-     * Hiển thị màu sắc cần nhớ
+     * Hiển thị màu sắc cần nhớ với animation
      */
     private void showTargetColors() {
         colorDisplayPanel.removeAll();
         
-        for (String colorName : targetColors) {
-            JLabel colorLabel = new JLabel(colorName);
-            colorLabel.setFont(new Font("Arial", Font.BOLD, 18));
-            colorLabel.setForeground(Color.WHITE);
-            colorLabel.setHorizontalAlignment(SwingConstants.CENTER);
-            colorLabel.setPreferredSize(new Dimension(100, 60));
+        for (int idx = 0; idx < targetColors.length; idx++) {
+            final String colorName = targetColors[idx];
+            final int delay = idx * 200; // Stagger animation
             
             // Tìm màu tương ứng
             Color color = Color.GRAY;
@@ -252,9 +420,76 @@ public class GameView extends JPanel {
                 }
             }
             
-            colorLabel.setBackground(color);
-            colorLabel.setOpaque(true);
-            colorLabel.setBorder(BorderFactory.createLineBorder(Color.BLACK, 2));
+            final Color finalColor = color;
+            
+            // Label với animation fade in
+            final float[] alphaArray = {0.0f}; // Sử dụng array để có thể modify từ bên ngoài
+            
+            JLabel colorLabel = new JLabel(colorName) {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2d = (Graphics2D) g.create();
+                    g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alphaArray[0]));
+                    
+                    // Bo tròn với shadow
+                    int arc = 20;
+                    java.awt.geom.RoundRectangle2D roundedRect = new java.awt.geom.RoundRectangle2D.Float(
+                        5, 5, getWidth() - 10, getHeight() - 10, arc, arc
+                    );
+                    
+                    // Shadow
+                    g2d.setColor(new Color(0, 0, 0, 80));
+                    g2d.fill(new java.awt.geom.RoundRectangle2D.Float(
+                        7, 7, getWidth() - 10, getHeight() - 10, arc, arc
+                    ));
+                    
+                    // Background với gradient
+                    GradientPaint gradient = new GradientPaint(
+                        0, 0, finalColor,
+                        getWidth(), getHeight(), finalColor.darker()
+                    );
+                    g2d.setPaint(gradient);
+                    g2d.fill(roundedRect);
+                    
+                    // Border
+                    g2d.setColor(finalColor.brighter());
+                    g2d.setStroke(new BasicStroke(3));
+                    g2d.draw(roundedRect);
+                    
+                    g2d.dispose();
+                    
+                    // Text
+                    super.paintComponent(g);
+                }
+            };
+            
+            colorLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
+            colorLabel.setForeground(Color.WHITE);
+            colorLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            colorLabel.setPreferredSize(new Dimension(140, 80));
+            
+            // Animation fade in
+            Timer fadeTimer = new Timer(50, null);
+            fadeTimer.addActionListener(new ActionListener() {
+                private long startTime = System.currentTimeMillis() + delay;
+                
+                @Override
+                public void actionPerformed(ActionEvent e) {
+                    long elapsed = System.currentTimeMillis() - startTime;
+                    if (elapsed < 0) return;
+                    
+                    float progress = Math.min(elapsed / 500.0f, 1.0f);
+                    alphaArray[0] = (float) (Math.sin(progress * Math.PI / 2));
+                    
+                    if (progress >= 1.0f) {
+                        fadeTimer.stop();
+                        alphaArray[0] = 1.0f;
+                    }
+                    colorLabel.repaint();
+                }
+            });
+            fadeTimer.start();
             
             colorDisplayPanel.add(colorLabel);
         }
@@ -276,6 +511,7 @@ public class GameView extends JPanel {
             public void actionPerformed(ActionEvent e) {
                 timeRemaining--;
                 timerLabel.setText(String.format("%02d:%02d", timeRemaining / 60, timeRemaining % 60));
+                timerLabel.repaint(); // Repaint để animation pulse hoạt động
                 
                 if (timeRemaining <= 0) {
                     gameTimer.stop();
@@ -289,6 +525,17 @@ public class GameView extends JPanel {
         });
         
         gameTimer.start();
+        
+        // Timer để update pulse animation liên tục khi còn 5 giây
+        if (pulseTimer != null) {
+            pulseTimer.stop();
+        }
+        pulseTimer = new Timer(50, e -> {
+            if (timeRemaining <= 5 && timeRemaining > 0) {
+                timerLabel.repaint();
+            }
+        });
+        pulseTimer.start();
     }
     
     /**
@@ -398,34 +645,56 @@ public class GameView extends JPanel {
         } else {
             resultMessage.append("Vòng này hòa!");
         }
-        final JDialog dialog = new JDialog((Frame) SwingUtilities.getWindowAncestor(this), "Kết quả vòng " + roundNumber, true);
+        // Đóng dialog cũ nếu còn
+        if (currentRoundResultDialog != null && currentRoundResultDialog.isShowing()) {
+            currentRoundResultDialog.dispose();
+        }
+        
+        // Kiểm tra xem còn trong game không trước khi tạo dialog
+        if (!clientController.isInGame()) {
+            System.out.println("Bỏ qua hiển thị ROUND_RESULT dialog vì đã thoát trận");
+            return;
+        }
+        
+        currentRoundResultDialog = new JDialog((Frame) SwingUtilities.getWindowAncestor(this), "Kết quả vòng " + roundNumber, true);
         JTextArea textArea = new JTextArea(resultMessage.toString());
         textArea.setEditable(false);
         textArea.setFont(new Font("Arial", Font.PLAIN, 14));
-        dialog.getContentPane().add(new JScrollPane(textArea));
+        currentRoundResultDialog.getContentPane().add(new JScrollPane(textArea));
         JButton ok = new JButton("OK");
-        ok.addActionListener(e -> dialog.dispose());
+        ok.addActionListener(e -> {
+            if (currentRoundResultDialog != null) {
+                currentRoundResultDialog.dispose();
+            }
+        });
         JPanel btn = new JPanel();
         btn.add(ok);
-        dialog.getContentPane().add(btn, BorderLayout.SOUTH);
-        dialog.setSize(420, 260);
-        dialog.setLocationRelativeTo(this);
+        currentRoundResultDialog.getContentPane().add(btn, BorderLayout.SOUTH);
+        currentRoundResultDialog.setSize(420, 260);
+        currentRoundResultDialog.setLocationRelativeTo(this);
 
         // Auto close sau 3 giây nếu người dùng không bấm
         Timer autoClose = new Timer(3000, new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (dialog.isShowing()) dialog.dispose();
+                if (currentRoundResultDialog != null && currentRoundResultDialog.isShowing()) {
+                    currentRoundResultDialog.dispose();
+                }
             }
         });
         autoClose.setRepeats(false);
         autoClose.start();
 
         // Hiển thị dialog (modal theo frame chính)
-        dialog.setVisible(true);
+        currentRoundResultDialog.setVisible(true);
 
-        // Gửi ACK sau khi dialog đã đóng
-        clientController.sendRoundResultAck(roundNumber);
+        // Gửi ACK sau khi dialog đã đóng (chỉ nếu vẫn còn trong game)
+        if (clientController.isInGame()) {
+            clientController.sendRoundResultAck(roundNumber);
+        }
+        
+        // Clear reference sau khi dialog đóng
+        currentRoundResultDialog = null;
         
         // Cập nhật điểm số tổng cộng (server đã gửi điểm tổng cộng)
         scoreLabel.setText(String.format("Điểm: %.1f - %.1f", player1Score, player2Score));
@@ -501,6 +770,18 @@ public class GameView extends JPanel {
         if (gameOverDialog != null && gameOverDialog.isShowing()) {
             closingByAction = true;
             gameOverDialog.dispose();
+        }
+    }
+    
+    /**
+     * Đóng tất cả dialog đang mở (khi thoát trận)
+     */
+    public void closeAllDialogs() {
+        if (gameOverDialog != null && gameOverDialog.isShowing()) {
+            gameOverDialog.dispose();
+        }
+        if (currentRoundResultDialog != null && currentRoundResultDialog.isShowing()) {
+            currentRoundResultDialog.dispose();
         }
     }
 }

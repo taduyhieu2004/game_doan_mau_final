@@ -4,6 +4,8 @@ import client.view.*;
 import client.view.component.PlayerInfo;
 
 import javax.swing.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.List;
 
 /**
@@ -23,12 +25,51 @@ public class ViewController {
     public ViewController(ClientController clientController) {
         this.clientController = clientController;
         this.mainFrame = new JFrame("Game Đoán Màu Online");
-        this.mainFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        this.mainFrame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         this.mainFrame.setSize(800, 600);
         this.mainFrame.setLocationRelativeTo(null);
         this.mainFrame.setResizable(false);
         
+        // Thêm WindowListener để xử lý khi đóng cửa sổ
+        mainFrame.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                handleWindowClosing();
+            }
+        });
+        
         initializeViews();
+    }
+    
+    /**
+     * Xử lý khi người dùng đóng cửa sổ
+     */
+    private void handleWindowClosing() {
+        // Nếu đang trong game, gửi lệnh QUIT_MATCH trước khi đóng
+        if (clientController.isInGame()) {
+            int choice = JOptionPane.showConfirmDialog(mainFrame,
+                "Bạn đang trong trận đấu. Bạn có chắc chắn muốn thoát?",
+                "Xác nhận thoát",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+            
+            if (choice == JOptionPane.YES_OPTION) {
+                // Gửi lệnh thoát trận
+                clientController.quitMatch();
+                // Đợi một chút để đảm bảo lệnh được gửi
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                // Đóng ứng dụng
+                closeApplication();
+            }
+            // Nếu chọn NO, không làm gì (cửa sổ sẽ không đóng)
+        } else {
+            // Không trong game, đóng bình thường
+            closeApplication();
+        }
     }
     
     /**
@@ -84,6 +125,13 @@ public class ViewController {
     }
     
     /**
+     * Lấy GameView (để đóng dialog)
+     */
+    public GameView getGameView() {
+        return gameView;
+    }
+    
+    /**
      * Cập nhật danh sách người chơi trong lobby
      */
     public void updatePlayerList(List<PlayerInfo> playerList) {
@@ -96,8 +144,11 @@ public class ViewController {
      * Bắt đầu vòng chơi mới
      */
     public void startNewRound(String color1, String color2, String color3) {
-        if (gameView != null) {
+        // Chỉ bắt đầu vòng mới nếu vẫn còn trong game
+        if (gameView != null && clientController.isInGame()) {
             gameView.startNewRound(color1, color2, color3);
+        } else {
+            System.out.println("Bỏ qua startNewRound vì đã thoát trận");
         }
     }
     
@@ -107,9 +158,12 @@ public class ViewController {
     public void showRoundResult(int roundNumber, float player1Score, float player2Score, 
                                String player1Colors, String player2Colors, 
                                long player1Time, long player2Time) {
-        if (gameView != null) {
+        // Chỉ hiển thị nếu vẫn còn trong game
+        if (gameView != null && clientController.isInGame()) {
             gameView.showRoundResult(roundNumber, player1Score, player2Score, 
                                    player1Colors, player2Colors, player1Time, player2Time);
+        } else {
+            System.out.println("Bỏ qua hiển thị ROUND_RESULT vì đã thoát trận");
         }
     }
     

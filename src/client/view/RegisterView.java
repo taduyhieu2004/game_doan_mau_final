@@ -1,6 +1,7 @@
 package client.view;
 
 import client.controller.ClientController;
+import client.view.util.UIHelper;
 
 import javax.swing.*;
 import java.awt.*;
@@ -8,7 +9,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 
 /**
- * View đăng ký
+ * View đăng ký với giao diện đẹp và animation
  */
 public class RegisterView extends JPanel {
     private ClientController clientController;
@@ -26,88 +27,150 @@ public class RegisterView extends JPanel {
         setupEventHandlers();
     }
     
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Graphics2D g2d = (Graphics2D) g.create();
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        
+        // Gradient background đẹp
+        UIHelper.paintGradientBackground(g2d, this,
+            new Color(255, 182, 193), // Light Pink
+            new Color(255, 105, 180)  // Hot Pink
+        );
+        
+        g2d.dispose();
+    }
+    
     private void initializeComponents() {
-        usernameField = new JTextField(20);
-        passwordField = new JPasswordField(20);
-        confirmPasswordField = new JPasswordField(20);
-        registerButton = new JButton("Đăng ký");
-        backButton = new JButton("Quay lại");
+        // Sử dụng styled components
+        usernameField = UIHelper.createStyledTextField(20);
+        passwordField = UIHelper.createStyledPasswordField(20);
+        confirmPasswordField = UIHelper.createStyledPasswordField(20);
         
-        // Thiết lập font và kích thước
-        Font font = new Font("Arial", Font.PLAIN, 14);
-        usernameField.setFont(font);
-        passwordField.setFont(font);
-        confirmPasswordField.setFont(font);
-        registerButton.setFont(font);
-        backButton.setFont(font);
+        registerButton = UIHelper.createStyledButton(
+            "Đăng ký",
+            new Color(255, 105, 180),
+            new Color(255, 182, 193),
+            Color.WHITE,
+            180, 45
+        );
         
-        // Thiết lập kích thước nút
-        registerButton.setPreferredSize(new Dimension(150, 35));
-        backButton.setPreferredSize(new Dimension(150, 35));
+        backButton = UIHelper.createStyledButton(
+            "Quay lại",
+            new Color(255, 255, 255, 200),
+            new Color(255, 255, 255, 255),
+            new Color(255, 105, 180),
+            180, 45
+        );
     }
     
     private void setupLayout() {
         setLayout(new BorderLayout());
-        setBackground(new Color(240, 248, 255));
+        setOpaque(false);
         
-        // Panel chính
-        JPanel mainPanel = new JPanel(new GridBagLayout());
-        mainPanel.setBackground(new Color(240, 248, 255));
+        // Panel chính với glassmorphism
+        JPanel mainPanel = new JPanel(new GridBagLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                UIHelper.paintRoundedGradient(g2d, 0, 0, getWidth(), getHeight(), 30,
+                    new Color(255, 255, 255, 220),
+                    new Color(255, 255, 255, 180)
+                );
+                g2d.dispose();
+            }
+        };
+        mainPanel.setOpaque(false);
+        mainPanel.setBorder(BorderFactory.createEmptyBorder(40, 50, 40, 50));
+        
         GridBagConstraints gbc = new GridBagConstraints();
         
-        // Tiêu đề
-        JLabel titleLabel = new JLabel("Đăng ký tài khoản mới");
-        titleLabel.setFont(new Font("Arial", Font.BOLD, 24));
-        titleLabel.setForeground(new Color(25, 25, 112));
+        // Tiêu đề với shadow effect
+        JLabel titleLabel = UIHelper.createStyledLabel(
+            "✨ Đăng ký tài khoản mới",
+            new Font("Segoe UI", Font.BOLD, 32),
+            new Color(199, 21, 133)
+        );
         gbc.gridx = 0;
         gbc.gridy = 0;
         gbc.gridwidth = 2;
-        gbc.insets = new Insets(0, 0, 30, 0);
+        gbc.insets = new Insets(0, 0, 40, 0);
         mainPanel.add(titleLabel, gbc);
         
         // Form đăng ký
-        JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBackground(new Color(255, 255, 255));
-        formPanel.setBorder(BorderFactory.createTitledBorder(
-            BorderFactory.createLineBorder(new Color(25, 25, 112), 2),
-            "Thông tin đăng ký",
-            javax.swing.border.TitledBorder.CENTER,
-            javax.swing.border.TitledBorder.TOP,
-            new Font("Arial", Font.BOLD, 16),
-            new Color(25, 25, 112)
-        ));
+        JPanel formPanel = new JPanel(new GridBagLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                UIHelper.paintRoundedGradient(g2d, 0, 0, getWidth(), getHeight(), 25,
+                    new Color(255, 255, 255, 240),
+                    new Color(255, 255, 255, 200)
+                );
+                g2d.dispose();
+            }
+        };
+        formPanel.setOpaque(false);
+        formPanel.setBorder(BorderFactory.createEmptyBorder(30, 30, 30, 30));
         
         GridBagConstraints formGbc = new GridBagConstraints();
-        formGbc.insets = new Insets(10, 10, 10, 10);
+        formGbc.insets = new Insets(15, 15, 15, 15);
+        
+        // Label với style đẹp
+        Font labelFont = new Font("Segoe UI", Font.BOLD, 14);
+        Color labelColor = new Color(70, 70, 70);
         
         // Tên đăng nhập
+        JLabel usernameLabel = new JLabel("Tên đăng nhập:");
+        usernameLabel.setFont(labelFont);
+        usernameLabel.setForeground(labelColor);
         formGbc.gridx = 0;
         formGbc.gridy = 0;
         formGbc.anchor = GridBagConstraints.EAST;
-        formPanel.add(new JLabel("Tên đăng nhập:"), formGbc);
+        formPanel.add(usernameLabel, formGbc);
         
         formGbc.gridx = 1;
         formGbc.anchor = GridBagConstraints.WEST;
+        formGbc.fill = GridBagConstraints.HORIZONTAL;
+        formGbc.ipadx = 10;
         formPanel.add(usernameField, formGbc);
         
         // Mật khẩu
+        JLabel passwordLabel = new JLabel("Mật khẩu:");
+        passwordLabel.setFont(labelFont);
+        passwordLabel.setForeground(labelColor);
         formGbc.gridx = 0;
         formGbc.gridy = 1;
         formGbc.anchor = GridBagConstraints.EAST;
-        formPanel.add(new JLabel("Mật khẩu:"), formGbc);
+        formGbc.fill = GridBagConstraints.NONE;
+        formGbc.ipadx = 0;
+        formPanel.add(passwordLabel, formGbc);
         
         formGbc.gridx = 1;
         formGbc.anchor = GridBagConstraints.WEST;
+        formGbc.fill = GridBagConstraints.HORIZONTAL;
+        formGbc.ipadx = 10;
         formPanel.add(passwordField, formGbc);
         
         // Xác nhận mật khẩu
+        JLabel confirmLabel = new JLabel("🔐 Xác nhận mật khẩu:");
+        confirmLabel.setFont(labelFont);
+        confirmLabel.setForeground(labelColor);
         formGbc.gridx = 0;
         formGbc.gridy = 2;
         formGbc.anchor = GridBagConstraints.EAST;
-        formPanel.add(new JLabel("Xác nhận mật khẩu:"), formGbc);
+        formGbc.fill = GridBagConstraints.NONE;
+        formGbc.ipadx = 0;
+        formPanel.add(confirmLabel, formGbc);
         
         formGbc.gridx = 1;
         formGbc.anchor = GridBagConstraints.WEST;
+        formGbc.fill = GridBagConstraints.HORIZONTAL;
+        formGbc.ipadx = 10;
         formPanel.add(confirmPasswordField, formGbc);
         
         // Nút đăng ký
@@ -115,12 +178,14 @@ public class RegisterView extends JPanel {
         formGbc.gridy = 3;
         formGbc.gridwidth = 2;
         formGbc.anchor = GridBagConstraints.CENTER;
-        formGbc.insets = new Insets(20, 10, 10, 10);
+        formGbc.fill = GridBagConstraints.NONE;
+        formGbc.insets = new Insets(25, 15, 15, 15);
+        formGbc.ipadx = 0;
         formPanel.add(registerButton, formGbc);
         
         // Nút quay lại
         formGbc.gridy = 4;
-        formGbc.insets = new Insets(10, 10, 20, 10);
+        formGbc.insets = new Insets(10, 15, 15, 15);
         formPanel.add(backButton, formGbc);
         
         // Thêm form vào panel chính

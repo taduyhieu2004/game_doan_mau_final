@@ -121,6 +121,10 @@ public class ClientController {
      */
     public void handleConnectionLost() {
         SwingUtilities.invokeLater(() -> {
+            // Nếu đang trong game, đánh dấu là không còn trong game nữa
+            inGame = false;
+            gameOpponent = null;
+            
             JOptionPane.showMessageDialog(null, 
                 "Mất kết nối đến server. Ứng dụng sẽ đóng.", 
                 "Mất kết nối", 
@@ -248,6 +252,12 @@ public class ClientController {
     }
     
     private void handleRoundColors(String[] parts) {
+        // Bỏ qua nếu không còn trong game (đã thoát trận)
+        if (!inGame) {
+            System.out.println("Bỏ qua ROUND_COLORS vì đã thoát trận");
+            return;
+        }
+        
         if (parts.length >= 4) {
             String color1 = parts[1];
             String color2 = parts[2];
@@ -258,6 +268,12 @@ public class ClientController {
     }
     
     private void handleRoundResult(String[] parts) {
+        // Bỏ qua nếu không còn trong game (đã thoát trận)
+        if (!inGame) {
+            System.out.println("Bỏ qua ROUND_RESULT vì đã thoát trận");
+            return;
+        }
+        
         if (parts.length >= 8) {
             int roundNumber = Integer.parseInt(parts[1]);
             float player1Score = Float.parseFloat(parts[2]);
@@ -274,6 +290,12 @@ public class ClientController {
     }
     
     private void handleGameOver(String[] parts) {
+        // Bỏ qua nếu không còn trong game (đã thoát trận)
+        if (!inGame) {
+            System.out.println("Bỏ qua GAME_OVER vì đã thoát trận");
+            return;
+        }
+        
         if (parts.length >= 5) {
             float player1FinalScore = Float.parseFloat(parts[1]);
             float player2FinalScore = Float.parseFloat(parts[2]);
@@ -283,9 +305,10 @@ public class ClientController {
             inGame = false;
             gameOpponent = null;
             
-            viewController.showGameOver(player1FinalScore, player2FinalScore, winner, result);
-            // Khi đã kết thúc, đảm bảo mọi dialog tái đấu cũ được đóng trước khi mở dialog mới
+            // Đóng dialog cũ nếu còn (tránh hiển thị 2 popup)
             viewController.closeGameOverDialog();
+            
+            // Hiển thị dialog kết thúc trận đấu (chỉ 1 lần)
             viewController.showGameOver(player1FinalScore, player2FinalScore, winner, result);
         }
     }
@@ -294,14 +317,29 @@ public class ClientController {
         if (parts.length >= 2) {
             String quitterUsername = parts[1];
             
+            // Đảm bảo reset trạng thái
             inGame = false;
             gameOpponent = null;
             
+            // Kiểm tra xem có phải mình là người thoát không
+            String currentUsername = currentUser != null ? currentUser.getUsername() : "";
+            String message;
+            if (currentUsername.equals(quitterUsername)) {
+                // Mình là người thoát - có thể đã chuyển view rồi trong quitMatch()
+                message = "Bạn đã thoát trận đấu.";
+            } else {
+                // Đối thủ là người thoát
+                message = quitterUsername + " đã thoát trận, bạn đã thắng!";
+            }
+            
+            // Chỉ hiển thị thông báo nếu chưa ở lobby (tránh hiển thị 2 lần)
+            // Nếu đã ở lobby (do quitMatch() đã chuyển), vẫn hiển thị thông báo để thông báo kết quả
             JOptionPane.showMessageDialog(null, 
-                quitterUsername + " đã thoát trận, bạn đã thắng!", 
+                message, 
                 "Trận đấu kết thúc", 
                 JOptionPane.INFORMATION_MESSAGE);
             
+            // Đảm bảo chuyển về lobby (nếu chưa chuyển)
             viewController.showLobbyView();
         }
     }
@@ -394,7 +432,15 @@ public class ClientController {
         client.sendQuitMatch();
         inGame = false;
         gameOpponent = null;
-        // Không chuyển view ngay, chờ server xử lý và gửi MATCH_ABORTED
+        
+        // Đóng tất cả dialog đang mở trong GameView
+        if (viewController != null && viewController.getGameView() != null) {
+            viewController.getGameView().closeAllDialogs();
+        }
+        
+        // Chuyển về sảnh chờ ngay lập tức vì đã quyết định thoát
+        viewController.showLobbyView();
+        // Server sẽ gửi MATCH_ABORTED sau, nhưng chúng ta đã chuyển view rồi
     }
     
     public void submitAnswer(String color1, String color2, String color3, long timeTaken) {
@@ -410,6 +456,7 @@ public class ClientController {
         // Chỉ về sảnh nếu hiện không ở trong game
         if (!inGame) {
             viewController.showLobbyView();
+            currentUser.setStatus(PlayerStatus.ONLINE);
         }
     }
     
@@ -420,7 +467,12 @@ public class ClientController {
     // ========== TIỆN ÍCH GỬI ACK ==========
     
     public void sendRoundResultAck(int roundNumber) {
-        client.sendRoundResultAck(roundNumber);
+        // Chỉ gửi ACK nếu vẫn còn trong game
+        if (inGame) {
+            client.sendRoundResultAck(roundNumber);
+        } else {
+            System.out.println("Bỏ qua gửi ROUND_RESULT_ACK vì đã thoát trận");
+        }
     }
     
     // ========== GETTERS ==========

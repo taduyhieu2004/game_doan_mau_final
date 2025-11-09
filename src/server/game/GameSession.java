@@ -95,6 +95,11 @@ public class GameSession {
      * Bắt đầu vòng chơi tiếp theo
      */
     private void startNextRound() {
+        // Kiểm tra xem game còn đang chạy không
+        if (!gameInProgress) {
+            return; // Game đã bị hủy, không tiếp tục
+        }
+        
         if (currentRound > TOTAL_ROUNDS) {
             endGame();
             return;
@@ -133,7 +138,13 @@ public class GameSession {
      * Xử lý khi hết thời gian vòng chơi
      */
     private void handleRoundTimeout() {
+        System.out.println("vao day");
         synchronized (this) {
+            // Kiểm tra xem game còn đang chạy không
+            if (!gameInProgress) {
+                return; // Game đã bị hủy, không xử lý timeout
+            }
+            
             if (roundResultProcessed) return;
             if (answerLatch.getCount() > 0) {
                 // Xử lý những người chơi chưa trả lời
@@ -157,6 +168,11 @@ public class GameSession {
      */
     public void submitPlayerAnswer(ClientHandler player, String color1, String color2, String color3, long timeTaken) {
         synchronized (this) {
+            // Kiểm tra xem game còn đang chạy không
+            if (!gameInProgress) {
+                return; // Game đã bị hủy, không xử lý câu trả lời
+            }
+            
             if (playerAnswers.containsKey(player)) {
                 return; // Đã nhận câu trả lời từ người chơi này
             }
@@ -178,6 +194,11 @@ public class GameSession {
      * Xử lý kết quả vòng chơi
      */
     private void processRoundResults() {
+        // Kiểm tra xem game còn đang chạy không
+        if (!gameInProgress) {
+            return; // Game đã bị hủy, không xử lý kết quả
+        }
+        
         if (roundResultProcessed) return;
         roundResultProcessed = true;
         PlayerAnswer answer1 = playerAnswers.get(player1);
@@ -186,51 +207,80 @@ public class GameSession {
         // Tính điểm cho từng người chơi
         float score1 = calculateScore(answer1, currentColors);
         float score2 = calculateScore(answer2, currentColors);
-        
+
+        if (score1 == score2 && score2 == 0.0f){
+            score1 = 0;
+            score2 = 0;
+        }
+        else if (score1 > score2){
+            score1 = 1.0f;
+            score2 =0;
+        }else if (score1 < score2) {
+            score2 = 1.0f;
+            score1 =0;
+        }else {
+            score2 = 0.5f;
+            score1 = 0.5f;
+        }
         // Lưu vòng chơi vào database
         Round round = new Round(match.getId(), currentRound, score1, score2);
+        match.getRounds().add(round);
         roundDAO.createRound(round);
-        
+
         // Tính điểm tổng cộng
         float totalScore1 = match.calculatePlayerScore(player1.getCurrentUser().getId());
         float totalScore2 = match.calculatePlayerScore(player2.getCurrentUser().getId());
+
+        // Gửi kết quả vòng chơi với điểm tổng cộng (chỉ nếu game còn chạy)
+        if (gameInProgress) {
+            String roundResultMessage = Protocol.createRoundResultCommand(
+                currentRound,
+                totalScore1,
+                totalScore2,
+                answer1.toString(),
+                answer2.toString(),
+                answer1.timeTaken,
+                answer2.timeTaken
+            );
+            
+            player1.sendMessage(roundResultMessage);
+            player2.sendMessage(roundResultMessage);
+        }
         
-        // Gửi kết quả vòng chơi với điểm tổng cộng
-        String roundResultMessage = Protocol.createRoundResultCommand(
-            currentRound,
-            totalScore1,
-            totalScore2,
-            answer1.toString(),
-            answer2.toString(),
-            answer1.timeTaken,
-            answer2.timeTaken
-        );
-        
-        player1.sendMessage(roundResultMessage);
-        player2.sendMessage(roundResultMessage);
-        
-        // Chuẩn bị chờ ACK từ hai bên hoặc timeout 3 giây
-        lastResultRound = currentRound;
-        roundAcks.clear();
-        Timer nextRoundTimer = new Timer();
-        nextRoundTimer.schedule(new TimerTask() {
-            @Override
-            public void run() {
-                proceedNextRoundIfReady(true);
-            }
-        }, 3000);
+        // Chuẩn bị chờ ACK từ hai bên hoặc timeout 3 giây (chỉ nếu game còn chạy)
+        if (gameInProgress) {
+            lastResultRound = currentRound;
+            roundAcks.clear();
+            Timer nextRoundTimer = new Timer();
+            nextRoundTimer.schedule(new TimerTask() {
+                @Override
+                public void run() {
+                    proceedNextRoundIfReady(true);
+                }
+            }, 3000);
+        }
     }
 
     /**
      * Nhận ACK kết quả vòng từ một client
      */
     public synchronized void submitRoundAck(ClientHandler player, int roundNumber) {
+        // Kiểm tra xem game còn đang chạy không
+        if (!gameInProgress) {
+            return; // Game đã bị hủy, không xử lý ACK
+        }
+        
         if (roundNumber != lastResultRound) return;
         roundAcks.add(player);
         proceedNextRoundIfReady(false);
     }
 
     private synchronized void proceedNextRoundIfReady(boolean forceByTimeout) {
+        // Kiểm tra xem game còn đang chạy không
+        if (!gameInProgress) {
+            return; // Game đã bị hủy, không tiếp tục vòng tiếp theo
+        }
+        
         if (currentRound != lastResultRound) return; // đã sang vòng mới
         if (roundAcks.size() == 2 || forceByTimeout) {
             currentRound++;
@@ -245,19 +295,21 @@ public class GameSession {
         if (answer == null || answer.isEmpty()) {
             return 0.0f;
         }
-        
+
+        System.out.println("Tra loi:"+ Arrays.toString(answer.getColors()));
+        System.out.println("KET Qua:"+ Arrays.toString(correctColors));
         // Kiểm tra độ chính xác
         boolean isCorrect = Arrays.equals(answer.getColors(), correctColors);
-        
+        System.out.println(isCorrect);
         if (!isCorrect) {
             return 0.0f;
         }
-        
+
         // Nếu đúng, điểm phụ thuộc vào thời gian (càng nhanh càng tốt)
         // Thời gian tối đa là 10 giây, điểm tối đa là 1.0
         long maxTime = 10000; // 10 giây
         long actualTime = Math.min(answer.timeTaken, maxTime);
-        
+
         return 1.0f - (float) actualTime / maxTime * 0.5f; // Điểm từ 0.5 đến 1.0
     }
     
@@ -311,7 +363,18 @@ public class GameSession {
         player1.sendMessage(gameOverMessage);
         player2.sendMessage(gameOverMessage);
         
+        // Cập nhật trạng thái người chơi về ONLINE (nhưng chưa xóa game session vì có thể tái đấu)
+        // Trạng thái sẽ được cập nhật khi về sảnh chờ (returnToLobby) hoặc khi tái đấu
+        // Tuy nhiên, để đảm bảo danh sách người chơi được cập nhật ngay, ta cập nhật trạng thái
+        // nhưng không xóa game session để có thể tái đấu
+        player1.getCurrentUser().setStatus(PlayerStatus.ONLINE);
+        player2.getCurrentUser().setStatus(PlayerStatus.ONLINE);
+        
+        // Broadcast cập nhật danh sách người chơi để hiển thị trạng thái ONLINE
+        server.broadcastToAll(createPlayerListUpdate());
+        
         // Không tự động gửi yêu cầu tái đấu; đợi người chơi chủ động gửi
+        // Game session vẫn được giữ để có thể tái đấu
     }
     
     /**
@@ -375,16 +438,21 @@ public class GameSession {
                 return;
             }
             // Đã có yêu cầu, đây là người còn lại đồng ý
+            // Kiểm tra xem người chơi này đã gửi yêu cầu chưa (tránh duplicate)
+            if (rematchRequests.contains(player)) {
+                return; // Đã xử lý rồi, không xử lý lại
+            }
+            
             rematchRequests.add(player);
             rematchLatch.countDown();
-            ClientHandler otherPlayer = (player == player1) ? player2 : player1;
+            
             if (rematchLatch.getCount() == 0) {
-                // Cả hai đều đồng ý -> bắt đầu game mới, KHÔNG gửi popup từ chối/đồng ý nữa để tránh chồng chéo
+                // Cả hai đều đồng ý -> bắt đầu game mới ngay, KHÔNG gửi REMATCH_RESPONSE để tránh popup thứ 2
                 startNewGame();
-            } else {
-                String response = Protocol.createRematchResponseCommand(player.getCurrentUser().getUsername(), true);
-                otherPlayer.sendMessage(response);
             }
+            // Nếu rematchLatch.getCount() > 0, nghĩa là chỉ có một người đồng ý
+            // Không cần gửi REMATCH_RESPONSE vì người khởi tạo đã biết (họ đã gửi REMATCH_REQUEST)
+            // REMATCH_RESPONSE chỉ được gửi khi người chơi chủ động chọn YES từ popup
         }
     }
     
@@ -460,6 +528,12 @@ public class GameSession {
     public void handlePlayerQuit(ClientHandler quitter) {
         if (!gameInProgress && !rematchInProgress) return;
         
+        // Dừng tất cả timer đang chạy
+        if (roundTimer != null) {
+            roundTimer.cancel();
+            roundTimer = null;
+        }
+        
         gameInProgress = false;
         rematchInProgress = false;
         
@@ -480,9 +554,10 @@ public class GameSession {
         match.setWinnerId(winner.getCurrentUser().getId());
         matchDAO.updateMatch(match);
         
-        // Thông báo cho người chơi còn lại
+        // Thông báo cho cả hai người chơi
         String quitMessage = Protocol.createMatchAbortedCommand(quitter.getCurrentUser().getUsername());
         winner.sendMessage(quitMessage);
+        quitter.sendMessage(quitMessage); // Gửi cho cả người thoát để họ cũng về sảnh chờ
         
         // Đưa cả hai người chơi về sảnh chờ với trạng thái ONLINE
         winner.getCurrentUser().setStatus(PlayerStatus.ONLINE);

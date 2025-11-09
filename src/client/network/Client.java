@@ -168,11 +168,24 @@ public class Client {
     
     /**
      * Ngắt kết nối
+     * @param sendQuitMatch nếu true, gửi QUIT_MATCH trước khi đóng (nếu đang trong game)
      */
-    public void disconnect() {
-        isConnected = false;
-        
+    public void disconnect(boolean sendQuitMatch) {
         try {
+            // Nếu cần gửi QUIT_MATCH và vẫn còn kết nối
+            if (sendQuitMatch && isConnected && writer != null) {
+                try {
+                    sendMessage(Protocol.QUIT_MATCH);
+                    // Đợi một chút để đảm bảo lệnh được gửi
+                    Thread.sleep(100);
+                } catch (Exception e) {
+                    System.err.println("Lỗi gửi QUIT_MATCH: " + e.getMessage());
+                }
+            }
+            
+            // Đánh dấu đã ngắt kết nối
+            isConnected = false;
+            
             if (messageThread != null) {
                 messageThread.interrupt();
             }
@@ -186,6 +199,13 @@ public class Client {
         } catch (IOException e) {
             System.err.println("Lỗi ngắt kết nối: " + e.getMessage());
         }
+    }
+    
+    /**
+     * Ngắt kết nối (không gửi QUIT_MATCH)
+     */
+    public void disconnect() {
+        disconnect(false);
     }
     
     /**
