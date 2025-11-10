@@ -19,7 +19,9 @@ public class RoundDAOImpl implements RoundDAO {
     
     @Override
     public boolean createRound(Round round) {
-        String sql = "INSERT INTO rounds (match_id, round_number, player1_round_score, player2_round_score) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO rounds (match_id, round_number, player1_round_score, player2_round_score, " +
+                    "ans_player1, ans_player2, ans_correct, time_ans_player1, time_ans_player2) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         
         try (Connection connection = dbConnector.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -28,12 +30,26 @@ public class RoundDAOImpl implements RoundDAO {
             statement.setInt(2, round.getRoundNumber());
             statement.setFloat(3, round.getPlayer1RoundScore());
             statement.setFloat(4, round.getPlayer2RoundScore());
+            statement.setString(5, round.getAnsPlayer1());
+            statement.setString(6, round.getAnsPlayer2());
+            statement.setString(7, round.getAnsCorrect());
+            if (round.getTimeAnsPlayer1() != null) {
+                statement.setLong(8, round.getTimeAnsPlayer1());
+            } else {
+                statement.setNull(8, Types.BIGINT);
+            }
+            if (round.getTimeAnsPlayer2() != null) {
+                statement.setLong(9, round.getTimeAnsPlayer2());
+            } else {
+                statement.setNull(9, Types.BIGINT);
+            }
             
             int rowsAffected = statement.executeUpdate();
             return rowsAffected > 0;
             
         } catch (SQLException e) {
             System.err.println("Lỗi tạo vòng chơi: " + e.getMessage());
+            e.printStackTrace(); // In stack trace để debug
             return false;
         }
     }
@@ -84,7 +100,8 @@ public class RoundDAOImpl implements RoundDAO {
     
     @Override
     public boolean updateRound(Round round) {
-        String sql = "UPDATE rounds SET match_id = ?, round_number = ?, player1_round_score = ?, player2_round_score = ? WHERE id = ?";
+        String sql = "UPDATE rounds SET match_id = ?, round_number = ?, player1_round_score = ?, player2_round_score = ?, " +
+                    "ans_player1 = ?, ans_player2 = ?, ans_correct = ?, time_ans_player1 = ?, time_ans_player2 = ? WHERE id = ?";
         
         try (Connection connection = dbConnector.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -93,7 +110,20 @@ public class RoundDAOImpl implements RoundDAO {
             statement.setInt(2, round.getRoundNumber());
             statement.setFloat(3, round.getPlayer1RoundScore());
             statement.setFloat(4, round.getPlayer2RoundScore());
-            statement.setInt(5, round.getId());
+            statement.setString(5, round.getAnsPlayer1());
+            statement.setString(6, round.getAnsPlayer2());
+            statement.setString(7, round.getAnsCorrect());
+            if (round.getTimeAnsPlayer1() != null) {
+                statement.setLong(8, round.getTimeAnsPlayer1());
+            } else {
+                statement.setNull(8, Types.BIGINT);
+            }
+            if (round.getTimeAnsPlayer2() != null) {
+                statement.setLong(9, round.getTimeAnsPlayer2());
+            } else {
+                statement.setNull(9, Types.BIGINT);
+            }
+            statement.setInt(10, round.getId());
             
             int rowsAffected = statement.executeUpdate();
             return rowsAffected > 0;
@@ -132,6 +162,17 @@ public class RoundDAOImpl implements RoundDAO {
         round.setRoundNumber(resultSet.getInt("round_number"));
         round.setPlayer1RoundScore(resultSet.getFloat("player1_round_score"));
         round.setPlayer2RoundScore(resultSet.getFloat("player2_round_score"));
+        
+        // Đọc các field mới (có thể NULL nếu là dữ liệu cũ)
+        round.setAnsPlayer1(resultSet.getString("ans_player1"));
+        round.setAnsPlayer2(resultSet.getString("ans_player2"));
+        round.setAnsCorrect(resultSet.getString("ans_correct"));
+        
+        Long time1 = resultSet.getObject("time_ans_player1", Long.class);
+        Long time2 = resultSet.getObject("time_ans_player2", Long.class);
+        round.setTimeAnsPlayer1(time1);
+        round.setTimeAnsPlayer2(time2);
+        
         return round;
     }
 }

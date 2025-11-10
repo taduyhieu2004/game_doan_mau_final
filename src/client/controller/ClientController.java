@@ -20,6 +20,7 @@ public class ClientController {
     private List<PlayerInfo> playerList;
     private boolean inGame;
     private String gameOpponent;
+    private boolean isPlayer1; // true nếu mình là player1, false nếu là player2
     
     public ClientController() {
         this.client = new Client(this);
@@ -96,6 +97,9 @@ public class ClientController {
                         break;
                     case Protocol.LEADERBOARD_DATA:
                         handleLeaderboardData(parts);
+                        break;
+                    case Protocol.MATCH_HISTORY_DATA:
+                        handleMatchHistoryData(parts);
                         break;
                     case Protocol.REMATCH_REQUEST:
                         handleRematchRequest(parts);
@@ -243,7 +247,9 @@ public class ClientController {
             String player2 = parts[2];
             
             inGame = true;
-            gameOpponent = currentUser.getUsername().equals(player1) ? player2 : player1;
+            // Xác định mình là player nào
+            isPlayer1 = currentUser.getUsername().equals(player1);
+            gameOpponent = isPlayer1 ? player2 : player1;
             // Đảm bảo đóng mọi dialog kết thúc trận nếu còn
             viewController.closeGameOverDialog();
 
@@ -283,8 +289,31 @@ public class ClientController {
             long player1Time = Long.parseLong(parts[6]);
             long player2Time = Long.parseLong(parts[7]);
             
-            viewController.showRoundResult(roundNumber, player1Score, player2Score, 
-                                         player1Colors, player2Colors, player1Time, player2Time);
+            // Đảo chiều dữ liệu dựa vào thông tin từ GAME_START
+            float myScore, opponentScore;
+            String myColors, opponentColors;
+            long myTime, opponentTime;
+            
+            if (isPlayer1) {
+                // Mình là player1: Bạn = player1, Đối thủ = player2
+                myScore = player1Score;
+                opponentScore = player2Score;
+                myColors = player1Colors;
+                opponentColors = player2Colors;
+                myTime = player1Time;
+                opponentTime = player2Time;
+            } else {
+                // Mình là player2: Bạn = player2, Đối thủ = player1 (đảo ngược)
+                myScore = player2Score;
+                opponentScore = player1Score;
+                myColors = player2Colors;
+                opponentColors = player1Colors;
+                myTime = player2Time;
+                opponentTime = player1Time;
+            }
+            
+            viewController.showRoundResult(roundNumber, myScore, opponentScore, 
+                                         myColors, opponentColors, myTime, opponentTime);
             // Gửi ACK sẽ được thực hiện từ GameView sau khi popup đóng
         }
     }
@@ -302,14 +331,35 @@ public class ClientController {
             String winner = parts[3];
             String result = parts[4];
             
+            // Đảo chiều điểm số dựa vào isPlayer1
+            float myFinalScore, opponentFinalScore;
+            if (isPlayer1) {
+                myFinalScore = player1FinalScore;
+                opponentFinalScore = player2FinalScore;
+            } else {
+                myFinalScore = player2FinalScore;
+                opponentFinalScore = player1FinalScore;
+            }
+            
+            // Xác định winner từ góc nhìn của mình
+            String myWinner;
+            if (winner.equals("Hòa")) {
+                myWinner = "Hòa";
+            } else if (winner.equals(currentUser.getUsername())) {
+                myWinner = currentUser.getUsername(); // Mình thắng
+            } else {
+                myWinner = gameOpponent; // Đối thủ thắng
+            }
+            
             inGame = false;
             gameOpponent = null;
+            isPlayer1 = false;
             
             // Đóng dialog cũ nếu còn (tránh hiển thị 2 popup)
             viewController.closeGameOverDialog();
             
             // Hiển thị dialog kết thúc trận đấu (chỉ 1 lần)
-            viewController.showGameOver(player1FinalScore, player2FinalScore, winner, result);
+            viewController.showGameOver(myFinalScore, opponentFinalScore, myWinner, result);
         }
     }
     
@@ -320,6 +370,7 @@ public class ClientController {
             // Đảm bảo reset trạng thái
             inGame = false;
             gameOpponent = null;
+            isPlayer1 = false;
             
             // Kiểm tra xem có phải mình là người thoát không
             String currentUsername = currentUser != null ? currentUser.getUsername() : "";
@@ -350,6 +401,15 @@ public class ClientController {
         if (parts.length >= 2) {
             String leaderboardData = parts[1];
             viewController.showLeaderboard(leaderboardData);
+        }
+    }
+    
+    // ========== XỬ LÝ LỊCH SỬ TRẬN ĐẤU ==========
+    
+    private void handleMatchHistoryData(String[] parts) {
+        if (parts.length >= 2) {
+            String historyData = parts[1];
+            viewController.showHistory(historyData);
         }
     }
     
@@ -432,6 +492,7 @@ public class ClientController {
         client.sendQuitMatch();
         inGame = false;
         gameOpponent = null;
+        isPlayer1 = false;
         
         // Đóng tất cả dialog đang mở trong GameView
         if (viewController != null && viewController.getGameView() != null) {
@@ -462,6 +523,10 @@ public class ClientController {
     
     public void getLeaderboard() {
         client.sendGetLeaderboard();
+    }
+    
+    public void getMatchHistory() {
+        client.sendGetMatchHistory();
     }
     
     // ========== TIỆN ÍCH GỬI ACK ==========

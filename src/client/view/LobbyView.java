@@ -24,6 +24,7 @@ public class LobbyView extends JPanel {
     private DefaultTableModel tableModel;
     private JButton inviteButton;
     private JButton leaderboardButton;
+    private JButton historyButton;
     private JButton logoutButton;
     private JLabel statusLabel;
     
@@ -197,6 +198,14 @@ public class LobbyView extends JPanel {
             180, 40
         );
         
+        historyButton = UIHelper.createStyledButton(
+            "Xem lịch sử",
+            new Color(75, 0, 130),
+            new Color(138, 43, 226),
+            Color.WHITE,
+            160, 40
+        );
+        
         logoutButton = UIHelper.createStyledButton(
             "Đăng xuất",
             new Color(220, 20, 60),
@@ -235,6 +244,7 @@ public class LobbyView extends JPanel {
         // Panel nút
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         buttonPanel.setOpaque(false);
+        buttonPanel.add(historyButton);
         buttonPanel.add(leaderboardButton);
         buttonPanel.add(logoutButton);
         
@@ -319,6 +329,14 @@ public class LobbyView extends JPanel {
             @Override
             public void actionPerformed(ActionEvent e) {
                 clientController.getLeaderboard();
+            }
+        });
+        
+        // Nút xem lịch sử
+        historyButton.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                clientController.getMatchHistory();
             }
         });
         

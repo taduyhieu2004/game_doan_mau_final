@@ -167,6 +167,13 @@ public class Client {
     }
     
     /**
+     * Gửi lệnh lấy lịch sử trận đấu
+     */
+    public void sendGetMatchHistory() {
+        sendMessage(Protocol.GET_MATCH_HISTORY);
+    }
+    
+    /**
      * Ngắt kết nối
      * @param sendQuitMatch nếu true, gửi QUIT_MATCH trước khi đóng (nếu đang trong game)
      */

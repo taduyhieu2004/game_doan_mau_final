@@ -52,6 +52,10 @@ public class Protocol {
     public static final String GET_LEADERBOARD = "GET_LEADERBOARD";
     public static final String LEADERBOARD_DATA = "LEADERBOARD_DATA";
     
+    // ========== LỆNH LỊCH SỬ TRẬN ĐẤU ==========
+    public static final String GET_MATCH_HISTORY = "GET_MATCH_HISTORY";
+    public static final String MATCH_HISTORY_DATA = "MATCH_HISTORY_DATA";
+    
     // ========== LỆNH LỖI ==========
     public static final String ERROR = "ERROR";
     public static final String INVALID_COMMAND = "INVALID_COMMAND";
@@ -178,6 +182,13 @@ public class Protocol {
      */
     public static String createRematchResponseCommand(String responderUsername, boolean accepted) {
         return REMATCH_RESPONSE + DELIMITER + responderUsername + DELIMITER + accepted;
+    }
+    
+    /**
+     * Tạo lệnh dữ liệu lịch sử trận đấu
+     */
+    public static String createMatchHistoryDataCommand(String historyData) {
+        return MATCH_HISTORY_DATA + DELIMITER + historyData;
     }
     
     /**

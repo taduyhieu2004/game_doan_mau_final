@@ -1,5 +1,5 @@
 -- Script tạo cơ sở dữ liệu cho game Đoán Màu Online
-CREATE DATABASE IF NOT EXISTS game_doan_mau;
+CREATE DATABASE IF NOT EXISTS game_doan_mau CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE game_doan_mau;
 
 -- Bảng users để lưu thông tin người chơi
@@ -34,6 +34,11 @@ CREATE TABLE rounds (
     round_number INT NOT NULL,
     player1_round_score FLOAT NOT NULL, -- Điểm trong vòng (0, 0.5, 1)
     player2_round_score FLOAT NOT NULL, -- Điểm trong vòng (0, 0.5, 1)
+    ans_player1 VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, -- Câu trả lời của player 1 (format: "color1,color2,color3")
+    ans_player2 VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, -- Câu trả lời của player 2 (format: "color1,color2,color3")
+    ans_correct VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci, -- Câu trả lời đúng (format: "color1,color2,color3")
+    time_ans_player1 BIGINT, -- Thời gian trả lời của player 1 (milliseconds)
+    time_ans_player2 BIGINT, -- Thời gian trả lời của player 2 (milliseconds)
     FOREIGN KEY (match_id) REFERENCES matches(id) ON DELETE CASCADE
 );
 

@@ -21,6 +21,7 @@ public class ViewController {
     private LobbyView lobbyView;
     private GameView gameView;
     private LeaderboardView leaderboardView;
+    private HistoryView historyView;
     
     public ViewController(ClientController clientController) {
         this.clientController = clientController;
@@ -81,6 +82,7 @@ public class ViewController {
         this.lobbyView = new LobbyView(clientController);
         this.gameView = new GameView(clientController);
         this.leaderboardView = new LeaderboardView();
+        this.historyView = new HistoryView();
     }
     
     /**
@@ -200,6 +202,14 @@ public class ViewController {
     public void showLeaderboard(String leaderboardData) {
         leaderboardView.updateLeaderboard(leaderboardData);
         leaderboardView.setVisible(true);
+    }
+    
+    /**
+     * Hiển thị lịch sử trận đấu
+     */
+    public void showHistory(String historyData) {
+        historyView.updateHistory(historyData);
+        historyView.setVisible(true);
     }
     
     /**

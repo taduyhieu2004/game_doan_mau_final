@@ -4,11 +4,16 @@ import server.main.Server;
 import server.game.GameSession;
 import data.dao.UserDAO;
 import data.dao.MatchDAO;
+import data.dao.RoundDAO;
 import data.impl.UserDAOImpl;
 import data.impl.MatchDAOImpl;
+import data.impl.RoundDAOImpl;
+import shared.model.Match;
 import shared.model.User;
 import shared.model.PlayerStatus;
 import shared.protocol.Protocol;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -118,6 +123,9 @@ public class ClientHandler implements Runnable {
                     break;
                 case Protocol.GET_LEADERBOARD:
                     handleGetLeaderboard();
+                    break;
+                case Protocol.GET_MATCH_HISTORY:
+                    handleGetMatchHistory();
                     break;
                 default:
                     sendMessage(Protocol.createErrorCommand("Lệnh không hợp lệ: " + command));
@@ -378,6 +386,125 @@ public class ClientHandler implements Runnable {
         }
         
         sendMessage(Protocol.createLeaderboardDataCommand(leaderboardData.toString()));
+    }
+    
+    /**
+     * Xử lý yêu cầu lịch sử trận đấu
+     */
+    private void handleGetMatchHistory() {
+        if (currentUser == null) {
+            sendMessage(Protocol.createErrorCommand("Chưa đăng nhập"));
+            return;
+        }
+        
+        List<Match> matches = matchDAO.getMatchesByPlayerId(currentUser.getId());
+        StringBuilder historyData = new StringBuilder();
+        
+        data.dao.RoundDAO roundDAO = new data.impl.RoundDAOImpl();
+        
+        for (int i = 0; i < matches.size(); i++) {
+            Match match = matches.get(i);
+            if (i > 0) historyData.append("###"); // Dùng ### để phân tách matches (tránh xung đột với | trong detailData)
+            
+            // Xác định đối thủ
+            User opponent;
+            boolean isPlayer1 = match.getPlayer1Id() == currentUser.getId();
+            if (isPlayer1) {
+                opponent = userDAO.findById(match.getPlayer2Id());
+            } else {
+                opponent = userDAO.findById(match.getPlayer1Id());
+            }
+            String opponentName = opponent != null ? opponent.getUsername() : "Unknown";
+            
+            // Xác định kết quả
+            String result;
+            Float myScore, opponentScore;
+            if (isPlayer1) {
+                myScore = match.getPlayer1FinalScore();
+                opponentScore = match.getPlayer2FinalScore();
+            } else {
+                myScore = match.getPlayer2FinalScore();
+                opponentScore = match.getPlayer1FinalScore();
+            }
+            
+            if (myScore == null || opponentScore == null) {
+                result = "Chưa kết thúc";
+            } else if (myScore > opponentScore) {
+                result = "Thắng";
+            } else if (myScore < opponentScore) {
+                result = "Thua";
+            } else {
+                result = "Hòa";
+            }
+            
+            // Format thời gian
+            String timeStr = match.getStartTime() != null ? 
+                match.getStartTime().toString().substring(0, 19) : "N/A";
+            
+            // Lấy chi tiết các vòng
+            List<shared.model.Round> rounds = roundDAO.getRoundsByMatchId(match.getId());
+            StringBuilder detailData = new StringBuilder();
+            System.out.println("Match " + match.getId() + " has " + rounds.size() + " rounds, isPlayer1=" + isPlayer1);
+            for (int j = 0; j < rounds.size(); j++) {
+                shared.model.Round round = rounds.get(j);
+                if (j > 0) detailData.append("|");
+                
+                // Đảo chiều dữ liệu theo player hiện tại
+                // Nếu là player1: ans1 = player1, ans2 = player2
+                // Nếu là player2: ans1 = player2, ans2 = player1 (đảo ngược)
+                String ans1, ans2;
+                long time1, time2;
+                float score1, score2;
+                
+                if (isPlayer1) {
+                    // Player 1: Bạn = player1, Đối thủ = player2
+                    ans1 = round.getAnsPlayer1() != null ? round.getAnsPlayer1() : "";
+                    ans2 = round.getAnsPlayer2() != null ? round.getAnsPlayer2() : "";
+                    time1 = round.getTimeAnsPlayer1() != null ? round.getTimeAnsPlayer1() : 0;
+                    time2 = round.getTimeAnsPlayer2() != null ? round.getTimeAnsPlayer2() : 0;
+                    score1 = round.getPlayer1RoundScore();
+                    score2 = round.getPlayer2RoundScore();
+                } else {
+                    // Player 2: Bạn = player2, Đối thủ = player1 (đảo ngược)
+                    ans1 = round.getAnsPlayer2() != null ? round.getAnsPlayer2() : "";
+                    ans2 = round.getAnsPlayer1() != null ? round.getAnsPlayer1() : "";
+                    time1 = round.getTimeAnsPlayer2() != null ? round.getTimeAnsPlayer2() : 0;
+                    time2 = round.getTimeAnsPlayer1() != null ? round.getTimeAnsPlayer1() : 0;
+                    score1 = round.getPlayer2RoundScore();
+                    score2 = round.getPlayer1RoundScore();
+                }
+                
+                String correct = round.getAnsCorrect() != null ? round.getAnsCorrect() : "";
+                
+                detailData.append(round.getRoundNumber())
+                          .append(":").append(ans1 != null ? ans1 : "")  // Bạn
+                          .append(":").append(ans2 != null ? ans2 : "")  // Đối thủ
+                          .append(":").append(correct != null ? correct : "")
+                          .append(":").append(time1)  // Thời gian của bạn
+                          .append(":").append(time2)  // Thời gian của đối thủ
+                          .append(":").append(score1)  // Điểm của bạn
+                          .append(":").append(score2); // Điểm của đối thủ
+            }
+            
+            String detailDataString = detailData.toString();
+            String encodedOpponent = URLEncoder.encode(opponentName, StandardCharsets.UTF_8);
+            String encodedResult = URLEncoder.encode(result, StandardCharsets.UTF_8);
+            String encodedTime = URLEncoder.encode(timeStr, StandardCharsets.UTF_8);
+            String encodedDetail = URLEncoder.encode(detailDataString, StandardCharsets.UTF_8);
+            
+            // Format: matchId:opponent:result:myScore:opponentScore:time:detailData
+            historyData.append(match.getId())
+                      .append(":").append(encodedOpponent)
+                      .append(":").append(encodedResult)
+                      .append(":").append(myScore != null ? String.format("%.1f", myScore) : "0.0")
+                      .append(":").append(opponentScore != null ? String.format("%.1f", opponentScore) : "0.0")
+                      .append(":").append(encodedTime)
+                      .append(":").append(encodedDetail);
+            
+            System.out.println("Match " + match.getId() + " history entry (isPlayer1=" + isPlayer1 + "): " + detailData);
+        }
+        
+        sendMessage(Protocol.createMatchHistoryDataCommand(historyData.toString()));
     }
     
     /**

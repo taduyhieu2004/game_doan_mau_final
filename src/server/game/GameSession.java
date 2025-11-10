@@ -222,10 +222,45 @@ public class GameSession {
             score2 = 0.5f;
             score1 = 0.5f;
         }
-        // Lưu vòng chơi vào database
+        // Lưu vòng chơi vào database với thông tin chi tiết
         Round round = new Round(match.getId(), currentRound, score1, score2);
+        
+        // Lưu câu trả lời đúng (format: "color1,color2,color3")
+        String correctAnswer = String.join(",", currentColors);
+        round.setAnsCorrect(correctAnswer);
+        
+        // Lưu câu trả lời của player 1
+        if (answer1 != null && !answer1.isEmpty()) {
+            round.setAnsPlayer1(answer1.toString());
+            round.setTimeAnsPlayer1(answer1.timeTaken);
+        } else {
+            round.setAnsPlayer1("");
+            round.setTimeAnsPlayer1(15000L); // Timeout
+        }
+        
+        // Lưu câu trả lời của player 2
+        if (answer2 != null && !answer2.isEmpty()) {
+            round.setAnsPlayer2(answer2.toString());
+            round.setTimeAnsPlayer2(answer2.timeTaken);
+        } else {
+            round.setAnsPlayer2("");
+            round.setTimeAnsPlayer2(15000L); // Timeout
+        }
+        
         match.getRounds().add(round);
-        roundDAO.createRound(round);
+        
+        // Lưu round vào database
+        boolean success = roundDAO.createRound(round);
+        if (!success) {
+            System.err.println("Lỗi: Không thể lưu round " + currentRound + " vào database!");
+            System.err.println("Round data: matchId=" + round.getMatchId() + 
+                             ", roundNumber=" + round.getRoundNumber() +
+                             ", ansPlayer1=" + round.getAnsPlayer1() +
+                             ", ansPlayer2=" + round.getAnsPlayer2() +
+                             ", ansCorrect=" + round.getAnsCorrect());
+        } else {
+            System.out.println("Đã lưu round " + currentRound + " vào database thành công");
+        }
 
         // Tính điểm tổng cộng
         float totalScore1 = match.calculatePlayerScore(player1.getCurrentUser().getId());
@@ -539,8 +574,8 @@ public class GameSession {
         ClientHandler winner = (quitter == player1) ? player2 : player1;
         
         // Cập nhật điểm xếp hạng
-        int winnerNewScore = winner.getCurrentUser().getRankingScore() + 1;
-        int quitterNewScore = Math.max(0, quitter.getCurrentUser().getRankingScore() - 1);
+        int winnerNewScore = winner.getCurrentUser().getRankingScore() + 10;
+        int quitterNewScore = Math.max(0, quitter.getCurrentUser().getRankingScore() - 5);
         
         userDAO.updateRankingScore(winner.getCurrentUser().getId(), winnerNewScore);
         userDAO.updateRankingScore(quitter.getCurrentUser().getId(), quitterNewScore);
