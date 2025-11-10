@@ -428,7 +428,18 @@ public class ClientHandler implements Runnable {
             }
             
             if (myScore == null || opponentScore == null) {
-                result = "Chưa kết thúc";
+                // Trường hợp chưa có điểm cuối (ví dụ thoát trận), suy diễn từ winnerId và status
+                Integer winnerId = match.getWinnerId();
+                if (winnerId != null) {
+                    if (winnerId == currentUser.getId()) {
+                        result = "Thắng";
+                    } else {
+                        result = "Thua";
+                    }
+                } else {
+                    // Không có winnerId -> thực sự chưa kết thúc
+                    result = "Chưa kết thúc";
+                }
             } else if (myScore > opponentScore) {
                 result = "Thắng";
             } else if (myScore < opponentScore) {

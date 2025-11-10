@@ -18,3 +18,4 @@ WHERE TABLE_SCHEMA = 'game_doan_mau'
 AND TABLE_NAME = 'rounds'
 ORDER BY ORDINAL_POSITION;
 
+

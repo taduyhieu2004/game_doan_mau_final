@@ -19,3 +19,4 @@ WHERE TABLE_SCHEMA = 'game_doan_mau'
 AND TABLE_NAME = 'rounds'
 AND COLUMN_NAME IN ('ans_player1', 'ans_player2', 'ans_correct');
 
+
