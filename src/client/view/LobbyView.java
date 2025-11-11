@@ -11,6 +11,7 @@ import javax.swing.table.JTableHeader;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.io.File;
 import java.util.List;
 
 /**
@@ -18,7 +19,7 @@ import java.util.List;
  */
 public class LobbyView extends JPanel {
     private ClientController clientController;
-    
+
     private JLabel welcomeLabel;
     private JTable playerTable;
     private DefaultTableModel tableModel;
@@ -27,35 +28,49 @@ public class LobbyView extends JPanel {
     private JButton historyButton;
     private JButton logoutButton;
     private JLabel statusLabel;
-    
+
+    private Image backgroundImage;
+
     public LobbyView(ClientController clientController) {
         this.clientController = clientController;
+        
+        // Load ảnh nền từ đường dẫn tuyệt đối
+        try {
+            String imagePath = "C:\\Users\\DELL\\Downloads\\ltm\\src\\background.jpg";
+            File imageFile = new File(imagePath);
+            if (imageFile.exists() && imageFile.isFile()) {
+                backgroundImage = new ImageIcon(imagePath).getImage();
+            } else {
+                System.out.println("Không tìm thấy file ảnh nền tại: " + imagePath);
+                backgroundImage = null;
+            }
+        } catch (Exception e) {
+            System.out.println("Không thể load ảnh nền: " + e.getMessage());
+            backgroundImage = null;
+        }
+
         initializeComponents();
         setupLayout();
         setupEventHandlers();
     }
-    
+
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
-        Graphics2D g2d = (Graphics2D) g.create();
-        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        
-        // Gradient background đẹp
-        UIHelper.paintGradientBackground(g2d, this,
-            new Color(176, 196, 222), // Light Steel Blue
-            new Color(135, 206, 250)  // Light Sky Blue
-        );
-        
-        g2d.dispose();
+        if (backgroundImage != null) {
+            Graphics2D g2d = (Graphics2D) g.create();
+            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g2d.drawImage(backgroundImage, 0, 0, getWidth(), getHeight(), this);
+            g2d.dispose();
+        }
     }
-    
+
     private void initializeComponents() {
         // Label chào mừng với style đẹp
         welcomeLabel = new JLabel();
         welcomeLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
         welcomeLabel.setForeground(new Color(25, 25, 112));
-        
+
         // Bảng danh sách người chơi với style đẹp
         String[] columnNames = {"Tên người chơi", "Điểm xếp hạng", "Trạng thái"};
         tableModel = new DefaultTableModel(columnNames, 0) {
@@ -71,10 +86,10 @@ public class LobbyView extends JPanel {
                 if (column == 2) {
                     Object value = getValueAt(row, column);
                     final String status = value != null ? value.toString() : "";
-                    
+
                     JPanel statusPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
                     statusPanel.setOpaque(false);
-                    
+
                     // Xác định màu dựa trên trạng thái
                     final Color statusColor;
                     if (status.equals(PlayerStatus.ONLINE.getDisplayName())) {
@@ -84,49 +99,49 @@ public class LobbyView extends JPanel {
                     } else {
                         statusColor = new Color(231, 76, 60); // Đỏ
                     }
-                    
+
                     JLabel statusButton = new JLabel() {
                         @Override
                         protected void paintComponent(Graphics g) {
                             Graphics2D g2d = (Graphics2D) g.create();
                             g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                            
+
                             // Vẽ nút tròn với màu tương ứng
                             int size = Math.min(getWidth() - 10, getHeight() - 6);
                             int x = (getWidth() - size) / 2;
                             int y = (getHeight() - size) / 2;
-                            
+
                             g2d.setColor(statusColor);
                             g2d.fillOval(x, y, size, size);
-                            
+
                             // Border nhẹ
                             g2d.setColor(statusColor.darker());
                             g2d.setStroke(new BasicStroke(1.5f));
                             g2d.drawOval(x, y, size, size);
-                            
+
                             g2d.dispose();
                         }
                     };
-                    
+
                     statusButton.setPreferredSize(new Dimension(20, 20));
                     statusButton.setOpaque(false);
                     statusPanel.add(statusButton);
-                    
+
                     // Set background cho panel dựa trên selection
                     if (isRowSelected(row)) {
-                        statusPanel.setBackground(new Color(100, 149, 237));
+                        statusPanel.setBackground(new Color(100, 149, 245, 120));
                     } else {
                         if (row % 2 == 0) {
-                            statusPanel.setBackground(new Color(245, 245, 255));
+                            statusPanel.setBackground(new Color(245, 245, 245, 120));
                         } else {
-                            statusPanel.setBackground(Color.WHITE);
+                            statusPanel.setBackground(new Color(255, 255, 255, 120));
                         }
                     }
                     statusPanel.setOpaque(true);
-                    
+
                     return statusPanel;
                 }
-                
+
                 // Các cột khác - render bình thường
                 Component c = super.prepareRenderer(renderer, row, column);
                 // Đảm bảo component không trong suốt để text hiển thị
@@ -134,16 +149,20 @@ public class LobbyView extends JPanel {
                     ((JComponent) c).setOpaque(true);
                 }
                 if (isRowSelected(row)) {
-                    c.setBackground(new Color(100, 149, 237));
+                    // màu xanh chọn nhưng mờ
+                    c.setBackground(new Color(100, 149, 237, 120)); // alpha 120
                     c.setForeground(Color.WHITE);
                 } else {
                     if (row % 2 == 0) {
-                        c.setBackground(new Color(245, 245, 255));
+                        // hàng chẵn mờ
+                        c.setBackground(new Color(245, 245, 255, 120));
                     } else {
-                        c.setBackground(Color.WHITE);
+                        // hàng lẻ mờ
+                        c.setBackground(new Color(255, 255, 255, 120));
                     }
                     c.setForeground(Color.BLACK);
                 }
+
                 return c;
             }
         };
@@ -153,9 +172,9 @@ public class LobbyView extends JPanel {
         playerTable.setSelectionBackground(new Color(100, 149, 237));
         playerTable.setSelectionForeground(Color.WHITE);
         playerTable.setGridColor(new Color(200, 200, 220));
-        playerTable.setOpaque(true); // Đảm bảo bảng không trong suốt
-        playerTable.setBackground(Color.WHITE);
-        
+        playerTable.setOpaque(false);
+        playerTable.setBackground(new Color(0,0,0,0)); // transparent
+
         // Style header với custom renderer để đảm bảo text hiển thị
         JTableHeader header = playerTable.getTableHeader();
         header.setFont(new Font("Segoe UI", Font.BOLD, 14));
@@ -179,7 +198,7 @@ public class LobbyView extends JPanel {
                 return c;
             }
         });
-        
+
         // Nút với style đẹp (bỏ emoji để tránh lỗi hiển thị trên Windows)
         inviteButton = UIHelper.createStyledButton(
             "Thách đấu",
@@ -189,7 +208,7 @@ public class LobbyView extends JPanel {
             160, 40
         );
         inviteButton.setEnabled(false);
-        
+
         leaderboardButton = UIHelper.createStyledButton(
             "Bảng xếp hạng",
             new Color(70, 130, 180),
@@ -197,7 +216,6 @@ public class LobbyView extends JPanel {
             Color.WHITE,
             180, 40
         );
-        
         historyButton = UIHelper.createStyledButton(
             "Xem lịch sử",
             new Color(75, 0, 130),
@@ -205,7 +223,7 @@ public class LobbyView extends JPanel {
             Color.WHITE,
             160, 40
         );
-        
+
         logoutButton = UIHelper.createStyledButton(
             "Đăng xuất",
             new Color(220, 20, 60),
@@ -213,17 +231,17 @@ public class LobbyView extends JPanel {
             Color.WHITE,
             140, 40
         );
-        
+
         // Label trạng thái
         statusLabel = new JLabel("Chọn một người chơi để thách đấu");
         statusLabel.setFont(new Font("Segoe UI", Font.ITALIC, 13));
         statusLabel.setForeground(new Color(70, 70, 70));
     }
-    
+
     private void setupLayout() {
         setLayout(new BorderLayout());
         setOpaque(false);
-        
+
         // Panel header với glassmorphism
         JPanel headerPanel = new JPanel(new BorderLayout()) {
             @Override
@@ -238,25 +256,25 @@ public class LobbyView extends JPanel {
         };
         headerPanel.setOpaque(false);
         headerPanel.setBorder(BorderFactory.createEmptyBorder(20, 25, 15, 25));
-        
+
         headerPanel.add(welcomeLabel, BorderLayout.WEST);
-        
+
         // Panel nút
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         buttonPanel.setOpaque(false);
         buttonPanel.add(historyButton);
         buttonPanel.add(leaderboardButton);
         buttonPanel.add(logoutButton);
-        
+
         headerPanel.add(buttonPanel, BorderLayout.EAST);
-        
+
         add(headerPanel, BorderLayout.NORTH);
-        
+
         // Panel chính
         JPanel mainPanel = new JPanel(new BorderLayout());
         mainPanel.setOpaque(false);
         mainPanel.setBorder(BorderFactory.createEmptyBorder(15, 25, 25, 25));
-        
+
         // Panel bảng người chơi với glassmorphism
         JPanel tablePanel = new JPanel(new BorderLayout()) {
             @Override
@@ -265,49 +283,50 @@ public class LobbyView extends JPanel {
                 Graphics2D g2d = (Graphics2D) g.create();
                 g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 UIHelper.paintRoundedGradient(g2d, 0, 0, getWidth(), getHeight(), 20,
-                    new Color(255, 255, 255, 240),
-                    new Color(255, 255, 255, 220)
+                    new Color(255, 255, 255, 120), // alpha thấp => mờ
+                    new Color(255, 255, 255, 100)   // alpha thấp => mờ
                 );
+
                 g2d.dispose();
             }
         };
         tablePanel.setOpaque(false);
         tablePanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
-        
+
         JScrollPane scrollPane = new JScrollPane(playerTable);
         scrollPane.setPreferredSize(new Dimension(700, 350));
         scrollPane.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
         scrollPane.setOpaque(false);
-        scrollPane.getViewport().setOpaque(true); // Đảm bảo viewport có nền để text hiển thị
+        scrollPane.getViewport().setOpaque(false); // Đảm bảo viewport có nền để text hiển thị
         scrollPane.getViewport().setBackground(Color.WHITE);
         // Đảm bảo header được hiển thị
         JTableHeader header = playerTable.getTableHeader();
         header.setVisible(true);
         header.repaint();
         tablePanel.add(scrollPane, BorderLayout.CENTER);
-        
+
         // Title cho bảng
         JLabel tableTitle = new JLabel("Danh sách người chơi");
         tableTitle.setFont(new Font("Segoe UI", Font.BOLD, 18));
         tableTitle.setForeground(new Color(25, 25, 112));
         tableTitle.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
         tablePanel.add(tableTitle, BorderLayout.NORTH);
-        
+
         mainPanel.add(tablePanel, BorderLayout.CENTER);
-        
+
         // Panel điều khiển
         JPanel controlPanel = new JPanel(new BorderLayout());
         controlPanel.setOpaque(false);
         controlPanel.setBorder(BorderFactory.createEmptyBorder(15, 0, 0, 0));
-        
+
         controlPanel.add(statusLabel, BorderLayout.WEST);
         controlPanel.add(inviteButton, BorderLayout.EAST);
-        
+
         mainPanel.add(controlPanel, BorderLayout.SOUTH);
-        
+
         add(mainPanel, BorderLayout.CENTER);
     }
-    
+
     private void setupEventHandlers() {
         // Xử lý chọn hàng trong bảng
         playerTable.getSelectionModel().addListSelectionListener(e -> {
@@ -315,7 +334,7 @@ public class LobbyView extends JPanel {
                 updateInviteButtonState();
             }
         });
-        
+
         // Nút thách đấu
         inviteButton.addActionListener(new ActionListener() {
             @Override
@@ -323,7 +342,7 @@ public class LobbyView extends JPanel {
                 performInvite();
             }
         });
-        
+
         // Nút bảng xếp hạng
         leaderboardButton.addActionListener(new ActionListener() {
             @Override
@@ -331,7 +350,7 @@ public class LobbyView extends JPanel {
                 clientController.getLeaderboard();
             }
         });
-        
+
         // Nút xem lịch sử
         historyButton.addActionListener(new ActionListener() {
             @Override
@@ -339,7 +358,7 @@ public class LobbyView extends JPanel {
                 clientController.getMatchHistory();
             }
         });
-        
+
         // Nút đăng xuất
         logoutButton.addActionListener(new ActionListener() {
             @Override
@@ -348,14 +367,14 @@ public class LobbyView extends JPanel {
                     "Bạn có chắc chắn muốn đăng xuất?",
                     "Xác nhận đăng xuất",
                     JOptionPane.YES_NO_OPTION);
-                
+
                 if (choice == JOptionPane.YES_OPTION) {
                     clientController.logout();
                 }
             }
         });
     }
-    
+
     private void updateInviteButtonState() {
         int selectedRow = playerTable.getSelectedRow();
         if (selectedRow == -1) {
@@ -363,17 +382,17 @@ public class LobbyView extends JPanel {
             statusLabel.setText("Chọn một người chơi để thách đấu");
             return;
         }
-        
+
         String selectedUsername = (String) tableModel.getValueAt(selectedRow, 0);
         String status = (String) tableModel.getValueAt(selectedRow, 2);
-        
+
         // Không thể thách đấu chính mình
         if (selectedUsername.equals(clientController.getCurrentUser().getUsername())) {
             inviteButton.setEnabled(false);
             statusLabel.setText("Không thể thách đấu chính mình");
             return;
         }
-        
+
         // Chỉ có thể thách đấu người đang online
         if (status.equals(PlayerStatus.ONLINE.getDisplayName())) {
             inviteButton.setEnabled(true);
@@ -383,38 +402,49 @@ public class LobbyView extends JPanel {
             statusLabel.setText("Không thể thách đấu " + selectedUsername + " (đang bận)");
         }
     }
-    
+
     private void performInvite() {
         int selectedRow = playerTable.getSelectedRow();
         if (selectedRow == -1) return;
-        
+
         String targetUsername = (String) tableModel.getValueAt(selectedRow, 0);
-        
+
         int choice = JOptionPane.showConfirmDialog(this,
             "Bạn có muốn thách đấu " + targetUsername + "?",
             "Xác nhận thách đấu",
             JOptionPane.YES_NO_OPTION);
-        
+
         if (choice == JOptionPane.YES_OPTION) {
             clientController.invitePlayer(targetUsername);
             statusLabel.setText("Đã gửi lời mời thách đấu đến " + targetUsername);
         }
     }
-    
+
     /**
      * Cập nhật danh sách người chơi
      */
     public void updatePlayerList(List<PlayerInfo> playerList) {
         System.out.println("LobbyView cập nhật danh sách người chơi, số lượng: " + playerList.size());
-        
+
         // Cập nhật label chào mừng
         if (clientController.getCurrentUser() != null) {
             welcomeLabel.setText("Chào mừng, " + clientController.getCurrentUser().getUsername() + "!");
         }
-        
+
         // Xóa dữ liệu cũ
         tableModel.setRowCount(0);
-        
+
+        // Sắp xếp: online lên đầu, còn lại giữ nguyên thứ tự
+        playerList.sort((p1, p2) -> {
+            // Online lên trước
+            boolean p1Online = p1.getStatus() == PlayerStatus.ONLINE;
+            boolean p2Online = p2.getStatus() == PlayerStatus.ONLINE;
+
+            if (p1Online && !p2Online) return -1;  // p1 trước
+            if (!p1Online && p2Online) return 1;   // p2 trước
+            return 0; // giữ nguyên thứ tự
+        });
+
         // Thêm dữ liệu mới
         for (PlayerInfo player : playerList) {
             Object[] row = {
@@ -425,8 +455,9 @@ public class LobbyView extends JPanel {
             System.out.println("Thêm vào bảng: " + player.getUsername() + " - " + player.getStatus().getDisplayName());
             tableModel.addRow(row);
         }
-        
+
         // Cập nhật trạng thái nút thách đấu
         updateInviteButtonState();
     }
+
 }
