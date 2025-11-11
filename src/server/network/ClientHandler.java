@@ -374,6 +374,7 @@ public class ClientHandler implements Runnable {
      */
     private void handleGetLeaderboard() {
         List<User> leaderboard = userDAO.getLeaderboard();
+
         StringBuilder leaderboardData = new StringBuilder();
         
         for (int i = 0; i < leaderboard.size(); i++) {

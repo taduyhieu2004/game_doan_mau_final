@@ -270,27 +270,63 @@ public class HistoryView extends JFrame {
         }
         
         detailDialog = new JDialog(this, "Chi tiết trận đấu", true);
-        detailDialog.setSize(700, 500);
+        detailDialog.setSize(800, 560);
         detailDialog.setLocationRelativeTo(this);
         
-        JTextArea textArea = new JTextArea();
-        textArea.setEditable(false);
-        textArea.setFont(new Font("Courier New", Font.PLAIN, 12));
-        textArea.setText(formatDetailData(detailData));
+        // Panel chi tiết đẹp mắt thay vì chỉ text
+        JPanel wrapper = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                UIHelper.paintGradientBackground(g2d, this,
+                    new Color(240, 248, 255),
+                    new Color(221, 160, 221)
+                );
+                g2d.dispose();
+            }
+        };
+        wrapper.setOpaque(true);
+        wrapper.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
         
-        JScrollPane scrollPane = new JScrollPane(textArea);
-        scrollPane.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        // Tiêu đề
+        JLabel title = UIHelper.createStyledLabel(
+            "Chi tiết từng vòng",
+            new Font("Segoe UI", Font.BOLD, 22),
+            new Color(75, 0, 130)
+        );
+        title.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
+        wrapper.add(title, BorderLayout.NORTH);
         
-        JButton closeBtn = new JButton("Đóng");
+        // Nội dung cuộn
+        JPanel content = new JPanel();
+        content.setOpaque(false);
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        JScrollPane scrollPane = new JScrollPane(content);
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        scrollPane.getViewport().setOpaque(false);
+        scrollPane.setOpaque(false);
+        wrapper.add(scrollPane, BorderLayout.CENTER);
+        
+        // Nút đóng
+        JButton closeBtn = UIHelper.createStyledButton(
+            "Đóng",
+            new Color(220, 20, 60),
+            new Color(255, 69, 0),
+            Color.WHITE,
+            120, 38
+        );
         closeBtn.addActionListener(e -> detailDialog.dispose());
-        
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 10));
+        buttonPanel.setOpaque(false);
         buttonPanel.add(closeBtn);
+        wrapper.add(buttonPanel, BorderLayout.SOUTH);
         
-        detailDialog.setLayout(new BorderLayout());
-        detailDialog.add(scrollPane, BorderLayout.CENTER);
-        detailDialog.add(buttonPanel, BorderLayout.SOUTH);
+        // Build các thẻ vòng đấu
+        buildRoundCards(content, detailData);
         
+        detailDialog.setContentPane(wrapper);
         detailDialog.setVisible(true);
     }
     
@@ -384,6 +420,193 @@ public class HistoryView extends JFrame {
         }
         
         return sb.toString();
+    }
+    
+    /**
+     * Tạo các thẻ hiển thị từng vòng (UI đẹp)
+     */
+    private void buildRoundCards(JPanel container, String detailData) {
+        container.removeAll();
+        
+        String[] rounds = detailData.split("\\|");
+        if (rounds.length == 0 || (rounds.length == 1 && rounds[0].trim().isEmpty())) {
+            JLabel empty = new JLabel("Không có dữ liệu chi tiết cho trận đấu này.");
+            empty.setFont(new Font("Segoe UI", Font.ITALIC, 14));
+            empty.setForeground(Color.DARK_GRAY);
+            container.add(empty);
+            container.revalidate();
+            container.repaint();
+            return;
+        }
+        
+        for (String roundData : rounds) {
+            if (roundData == null || roundData.trim().isEmpty()) continue;
+            // Định dạng: round:ans1:ans2:correct:time1:time2:score1:score2
+            String[] p = roundData.split(":");
+            if (p.length < 8) continue;
+            int roundNum = safeParseInt(p[0], 0);
+            String ans1 = safeText(p[1]);
+            String ans2 = safeText(p[2]);
+            String correct = safeText(p[3]);
+            long time1 = safeParseLong(p[4], 0);
+            long time2 = safeParseLong(p[5], 0);
+            float score1 = safeParseFloat(p[6], 0f);
+            float score2 = safeParseFloat(p[7], 0f);
+            
+            JPanel card = createRoundCard(roundNum, correct, ans1, time1, score1, ans2, time2, score2);
+            container.add(card);
+            container.add(Box.createVerticalStrut(10));
+        }
+        
+        container.revalidate();
+        container.repaint();
+    }
+    
+    private JPanel createRoundCard(int roundNum, String correct, String myAns, long myTime, float myScore,
+                                   String oppAns, long oppTime, float oppScore) {
+        JPanel card = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                UIHelper.paintRoundedGradient(g2d, 0, 0, getWidth(), getHeight(), 18,
+                    new Color(255, 255, 255, 240),
+                    new Color(245, 245, 255, 220)
+                );
+                g2d.dispose();
+            }
+        };
+        card.setOpaque(false);
+        card.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+        
+        // Header: Vòng X + dải màu đúng
+        JPanel header = new JPanel(new BorderLayout());
+        header.setOpaque(false);
+        JLabel title = new JLabel("Vòng " + roundNum);
+        title.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        title.setForeground(new Color(75, 0, 130));
+        header.add(title, BorderLayout.WEST);
+        
+        JPanel correctPanel = createColorChipsPanel("Đúng", correct);
+        header.add(correctPanel, BorderLayout.EAST);
+        card.add(header, BorderLayout.NORTH);
+        
+        // Nội dung: Bên trái là của bạn, bên phải là đối thủ
+        JPanel body = new JPanel(new GridLayout(1, 2, 10, 0));
+        body.setOpaque(false);
+        body.add(createSidePanel("Bạn", myAns, myTime, myScore, new Color(46, 139, 87)));
+        body.add(createSidePanel("Đối thủ", oppAns, oppTime, oppScore, new Color(220, 20, 60)));
+        card.add(body, BorderLayout.CENTER);
+        
+        return card;
+    }
+    
+    private JPanel createSidePanel(String title, String answer, long time, float score, Color accent) {
+        JPanel panel = new JPanel();
+        panel.setOpaque(false);
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        
+        JLabel lbl = new JLabel(title);
+        lbl.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        lbl.setForeground(accent);
+        panel.add(lbl);
+        panel.add(Box.createVerticalStrut(6));
+        
+        panel.add(createColorChipsPanel("Câu trả lời", answer));
+        panel.add(Box.createVerticalStrut(6));
+        
+        panel.add(createInfoRow("Thời gian", String.format("%.2f s", time / 1000.0), accent));
+        panel.add(Box.createVerticalStrut(4));
+        panel.add(createInfoRow("Điểm", String.format("%.1f", score), accent));
+        
+        return panel;
+    }
+    
+    private JPanel createInfoRow(String label, String value, Color accent) {
+        JPanel row = new JPanel(new BorderLayout());
+        row.setOpaque(false);
+        JLabel lb = new JLabel(label + ":");
+        lb.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        lb.setForeground(new Color(80, 80, 90));
+        JLabel val = new JLabel(value);
+        val.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        val.setForeground(accent.darker());
+        row.add(lb, BorderLayout.WEST);
+        row.add(val, BorderLayout.EAST);
+        return row;
+    }
+    
+    private JPanel createColorChipsPanel(String label, String csvColors) {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        panel.setOpaque(false);
+        JLabel lb = new JLabel(label + ": ");
+        lb.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        lb.setForeground(new Color(90, 90, 100));
+        panel.add(lb);
+        if (csvColors != null && !csvColors.trim().isEmpty() && !"Không trả lời".equals(csvColors)) {
+            String[] colors = csvColors.split(",");
+            for (String c : colors) {
+                panel.add(createColorChip(c.trim()));
+            }
+        } else {
+            JLabel none = new JLabel("Không trả lời");
+            none.setFont(new Font("Segoe UI", Font.ITALIC, 13));
+            none.setForeground(Color.GRAY);
+            panel.add(none);
+        }
+        return panel;
+    }
+    
+    private JComponent createColorChip(String name) {
+        Color color = mapColorName(name);
+        JLabel chip = new JLabel(name);
+        chip.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        chip.setForeground(Color.WHITE);
+        chip.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        JPanel wrapper = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g.create();
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2d.setColor(color);
+                g2d.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+                g2d.dispose();
+            }
+        };
+        wrapper.setOpaque(false);
+        wrapper.add(chip, BorderLayout.CENTER);
+        wrapper.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
+        return wrapper;
+    }
+    
+    private Color mapColorName(String vn) {
+        String s = vn.toLowerCase().trim();
+        switch (s) {
+            case "đỏ": return new Color(220, 20, 60);
+            case "xanh lá": return new Color(60, 179, 113);
+            case "xanh dương": return new Color(70, 130, 180);
+            case "vàng": return new Color(255, 193, 7);
+            case "tím": return new Color(147, 112, 219);
+            case "cam": return new Color(255, 140, 0);
+            case "hồng": return new Color(255, 105, 180);
+            case "nâu": return new Color(139, 69, 19);
+            default: return new Color(100, 100, 100);
+        }
+    }
+    
+    private int safeParseInt(String s, int def) {
+        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return def; }
+    }
+    private long safeParseLong(String s, long def) {
+        try { return Long.parseLong(s.trim()); } catch (Exception e) { return def; }
+    }
+    private float safeParseFloat(String s, float def) {
+        try { return Float.parseFloat(s.trim()); } catch (Exception e) { return def; }
+    }
+    private String safeText(String s) {
+        return (s == null || s.trim().isEmpty()) ? "Không trả lời" : s.trim();
     }
     
     /**
