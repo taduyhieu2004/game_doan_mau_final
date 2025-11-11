@@ -43,10 +43,10 @@ public class RegisterView extends JPanel {
     }
     
     private void initializeComponents() {
-        // Sử dụng styled components
-        usernameField = UIHelper.createStyledTextField(20);
-        passwordField = UIHelper.createStyledPasswordField(20);
-        confirmPasswordField = UIHelper.createStyledPasswordField(20);
+        // Sử dụng styled components với kích thước lớn hơn cho form đăng ký
+        usernameField = UIHelper.createLargeStyledTextField(25, 300, 45);
+        passwordField = UIHelper.createLargeStyledPasswordField(25, 300, 45);
+        confirmPasswordField = UIHelper.createLargeStyledPasswordField(25, 300, 45);
         
         registerButton = UIHelper.createStyledButton(
             "Đăng ký",
@@ -90,7 +90,7 @@ public class RegisterView extends JPanel {
         
         // Tiêu đề với shadow effect
         JLabel titleLabel = UIHelper.createStyledLabel(
-            "✨ Đăng ký tài khoản mới",
+            "Đăng ký tài khoản mới",
             new Font("Segoe UI", Font.BOLD, 32),
             new Color(199, 21, 133)
         );
@@ -136,7 +136,8 @@ public class RegisterView extends JPanel {
         formGbc.gridx = 1;
         formGbc.anchor = GridBagConstraints.WEST;
         formGbc.fill = GridBagConstraints.HORIZONTAL;
-        formGbc.ipadx = 10;
+        formGbc.ipadx = 0;
+        formGbc.weightx = 1.0; // Cho phép field mở rộng
         formPanel.add(usernameField, formGbc);
         
         // Mật khẩu
@@ -153,11 +154,12 @@ public class RegisterView extends JPanel {
         formGbc.gridx = 1;
         formGbc.anchor = GridBagConstraints.WEST;
         formGbc.fill = GridBagConstraints.HORIZONTAL;
-        formGbc.ipadx = 10;
+        formGbc.ipadx = 0;
+        formGbc.weightx = 1.0; // Cho phép field mở rộng
         formPanel.add(passwordField, formGbc);
         
         // Xác nhận mật khẩu
-        JLabel confirmLabel = new JLabel("🔐 Xác nhận mật khẩu:");
+        JLabel confirmLabel = new JLabel("Xác nhận mật khẩu:");
         confirmLabel.setFont(labelFont);
         confirmLabel.setForeground(labelColor);
         formGbc.gridx = 0;
@@ -165,12 +167,14 @@ public class RegisterView extends JPanel {
         formGbc.anchor = GridBagConstraints.EAST;
         formGbc.fill = GridBagConstraints.NONE;
         formGbc.ipadx = 0;
+        formGbc.weightx = 0.0; // Reset weightx cho label
         formPanel.add(confirmLabel, formGbc);
         
         formGbc.gridx = 1;
         formGbc.anchor = GridBagConstraints.WEST;
         formGbc.fill = GridBagConstraints.HORIZONTAL;
-        formGbc.ipadx = 10;
+        formGbc.ipadx = 0;
+        formGbc.weightx = 1.0; // Cho phép field mở rộng
         formPanel.add(confirmPasswordField, formGbc);
         
         // Nút đăng ký
@@ -181,6 +185,7 @@ public class RegisterView extends JPanel {
         formGbc.fill = GridBagConstraints.NONE;
         formGbc.insets = new Insets(25, 15, 15, 15);
         formGbc.ipadx = 0;
+        formGbc.weightx = 0.0; // Reset weightx cho nút
         formPanel.add(registerButton, formGbc);
         
         // Nút quay lại

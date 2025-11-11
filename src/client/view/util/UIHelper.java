@@ -174,6 +174,26 @@ public class UIHelper {
     }
     
     /**
+     * Tạo text field với style đẹp và kích thước lớn hơn (dùng cho form đăng ký)
+     */
+    public static JTextField createLargeStyledTextField(int columns, int width, int height) {
+        JTextField field = createStyledTextField(columns);
+        field.setPreferredSize(new Dimension(width, height));
+        field.setMinimumSize(new Dimension(width, height));
+        return field;
+    }
+    
+    /**
+     * Tạo password field với style đẹp và kích thước lớn hơn (dùng cho form đăng ký)
+     */
+    public static JPasswordField createLargeStyledPasswordField(int columns, int width, int height) {
+        JPasswordField field = createStyledPasswordField(columns);
+        field.setPreferredSize(new Dimension(width, height));
+        field.setMinimumSize(new Dimension(width, height));
+        return field;
+    }
+    
+    /**
      * Tạo label với shadow effect
      */
     public static JLabel createStyledLabel(String text, Font font, Color color) {
