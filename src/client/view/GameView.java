@@ -2,7 +2,6 @@ package client.view;
 
 import client.controller.ClientController;
 import client.view.util.UIHelper;
-import client.view.util.MusicPlayer;
 
 import javax.swing.*;
 import java.awt.*;
@@ -40,9 +39,6 @@ public class GameView extends JPanel {
     private Timer particleTimer;
     private Random random;
     
-    // Music player
-    private MusicPlayer musicPlayer;
-    
     // Animated background gradient
     private float gradientOffset = 0.0f;
     private Timer gradientTimer;
@@ -76,10 +72,6 @@ public class GameView extends JPanel {
         this.isAnsweringPhase = false;
         this.particles = new ArrayList<>();
         this.random = new Random();
-        
-        // Khởi tạo music player và phát nhạc nền
-        musicPlayer = new MusicPlayer();
-        musicPlayer.playBackgroundMusic();
         
         initializeComponents();
         setupLayout();
@@ -165,9 +157,7 @@ public class GameView extends JPanel {
      * Cleanup khi view bị đóng
      */
     public void cleanup() {
-        if (musicPlayer != null) {
-            musicPlayer.stopBackgroundMusic();
-        }
+        // Không dừng nhạc ở đây vì nhạc được quản lý bởi ViewController
         if (particleTimer != null) {
             particleTimer.stop();
         }
@@ -1014,7 +1004,7 @@ public class GameView extends JPanel {
         gameOverMessage.append("Điểm cuối cùng:\n");
         gameOverMessage.append("Bạn: ").append(String.format("%.1f điểm\n", player1FinalScore));
         gameOverMessage.append("Đối thủ: ").append(String.format("%.1f điểm\n\n", player2FinalScore));
-        gameOverMessage.append("Kết quả: ").append(result);
+//        gameOverMessage.append("Kết quả: ").append(result);
         
         if (winner.equals(clientController.getCurrentUser().getUsername())) {
             gameOverMessage.append("\n\nChúc mừng! Bạn đã thắng!");

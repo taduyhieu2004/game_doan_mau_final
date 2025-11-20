@@ -2,6 +2,7 @@ package client.controller;
 
 import client.view.*;
 import client.view.component.PlayerInfo;
+import client.view.util.MusicPlayer;
 
 import javax.swing.*;
 import java.awt.event.WindowAdapter;
@@ -23,6 +24,9 @@ public class ViewController {
     private LeaderboardView leaderboardView;
     private HistoryView historyView;
     
+    // Music player chung cho toàn bộ ứng dụng
+    private MusicPlayer musicPlayer;
+    
     public ViewController(ClientController clientController) {
         this.clientController = clientController;
         this.mainFrame = new JFrame("Game Đoán Màu Online");
@@ -38,6 +42,9 @@ public class ViewController {
                 handleWindowClosing();
             }
         });
+        
+        // Khởi tạo music player
+        musicPlayer = new MusicPlayer();
         
         initializeViews();
     }
@@ -110,10 +117,16 @@ public class ViewController {
      * Hiển thị view sảnh chờ
      */
     public void showLobbyView() {
-        // Cleanup GameView nếu đang hiển thị
+        // Cleanup GameView nếu đang hiển thị (nhưng không dừng nhạc)
         if (gameView != null) {
             gameView.cleanup();
         }
+        
+        // Phát nhạc nền khi vào sảnh chờ (nếu chưa phát)
+        if (musicPlayer != null && !musicPlayer.isPlaying()) {
+            musicPlayer.playBackgroundMusic();
+        }
+        
         mainFrame.setContentPane(lobbyView);
         mainFrame.setTitle("Sảnh chờ - Game Đoán Màu Online");
         mainFrame.revalidate();
@@ -220,7 +233,18 @@ public class ViewController {
         if (gameView != null) {
             gameView.cleanup();
         }
+        // Dừng nhạc khi đóng ứng dụng
+        if (musicPlayer != null) {
+            musicPlayer.stopBackgroundMusic();
+        }
         mainFrame.dispose();
         System.exit(0);
+    }
+    
+    /**
+     * Lấy music player (để GameView có thể sử dụng)
+     */
+    public MusicPlayer getMusicPlayer() {
+        return musicPlayer;
     }
 }
